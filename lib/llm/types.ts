@@ -20,6 +20,7 @@ export type LLMPurpose =
   | "business_offerings" // prices and facilities read from a business's own page or document
   | "compare_points" // what to compare across businesses, as one question each
   | "compare_cells" // a business's answers read into short facts for the comparison card
+  | "order_parse" // an order read from the owner's words against one business's menu
   | "profile_extract" // what the owner said about themselves, compared with their saved profile
   | "file_notes" // read a photo or PDF the owner attached in My Agent into private notes
   | "business_learn" // learn a business's whole website: basics, facts, questions & answers
