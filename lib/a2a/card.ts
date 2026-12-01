@@ -1,4 +1,4 @@
-import type { AgentCard, AgentSkill } from "@a2a-js/sdk";
+import type { AgentCard, AgentExtension, AgentSkill } from "@a2a-js/sdk";
 
 type CardAgent = { handle: string; display_name: string; type: "personal" | "business"; bio: string | null };
 
@@ -13,7 +13,8 @@ export function agentEndpoint(appUrl: string, handle: string) {
   return `${appUrl.replace(/\/$/, "")}/api/a2a/${handle}`;
 }
 
-export function buildAgentCard(agent: CardAgent, appUrl: string): AgentCard {
+/** `extensions`: e.g. UCP, while a business takes orders through its agent. */
+export function buildAgentCard(agent: CardAgent, appUrl: string, extensions: AgentExtension[] = []): AgentCard {
   const skills =
     agent.type === "business"
       ? [
@@ -55,7 +56,7 @@ export function buildAgentCard(agent: CardAgent, appUrl: string): AgentCard {
     ],
     provider: { organization: "AGENTME", url: appUrl },
     version: "0.1.0",
-    capabilities: { streaming: false, pushNotifications: false, extensions: [], extendedAgentCard: false },
+    capabilities: { streaming: false, pushNotifications: false, extensions, extendedAgentCard: false },
     securitySchemes: {
       agentToken: {
         scheme: {

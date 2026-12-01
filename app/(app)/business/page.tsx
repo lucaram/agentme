@@ -21,8 +21,11 @@ import { OpenFromHash } from "@/components/OpenFromHash";
 import { BusinessInfoForm, SourcesManager } from "./BusinessForms";
 import { QuestionsAnswers } from "./QuestionsAnswers";
 import { offeringsOf } from "@/lib/business/offerings";
-import { facilityName, groupItems, readingPrices, readingSource } from "@/lib/business/offerings-shared";
+import { facilityName, groupItems, priceText, readingPrices, readingSource } from "@/lib/business/offerings-shared";
 import { Thinking } from "@/components/Thinking";
+import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
+import { orderingOf } from "@/lib/ordering/store";
+import { fromMinor, orderableReason } from "@/lib/ordering/catalog";
 import { AddBusinessIntro } from "./AddBusinessIntro";
 import { WaysEditor } from "./WaysEditor";
 import { TestAgent } from "./TestAgent";
@@ -72,6 +75,14 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const rows = (allRows ?? []).filter((source) => source.origin === "link");
   // Prices & facilities, read from the website and documents (owners and managers only: staff see a different page).
   const offerings = await offeringsOf(agent.id);
+  // Orders through your agent: the settings, and which items can be (and are) ordered.
+  const ordering = await orderingOf(agent.id);
+  const orderableGroups = new Set(offerings.prices.filter((p) => p.orderable).map((p) => p.group_id));
+  const orderingItems: OrderingItem[] = groupItems(offerings.prices).filter((i) => !i.hidden).map((i) => ({
+    group_id: i.group_id, name: i.item, category: i.category,
+    price: i.options.filter((o) => !o.hidden).map((o) => `${o.label ? `${o.label} ` : ""}${priceText(o.price, i.price_type, i.currency)}`).join(" · "),
+    orderable: orderableGroups.has(i.group_id), reason: orderableReason(i),
+  }));
   // Prices and facilities being read right now (a document being fetched counts: its prices come next).
   const readingOfferings = (allRows ?? []).some((s) => (s.origin === "link" ? readingSource(s) : readingPrices(s)));
   // Website pages that prices were read from, and whether they're being read now.
@@ -219,6 +230,14 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               <QuestionsAnswers faqs={faqs} />
             </section>
           </Tabs>
+        </Fold>
+        <Fold name={SECTIONS} id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={ordering.enabled ? `Taking orders · ${orderingItems.filter((i) => i.orderable).length} items · pickup` : "Off · customers order and pay through their agent"}>
+          <div className={BODY}>
+            <OrderingEditor
+              settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency }}
+              items={orderingItems}
+            />
+          </div>
         </Fold>
         <Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, invitations and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold>
         <Fold name={SECTIONS} id="share" icon="📷" title="Public page & sharing" testId="fold-qr" summary={`${publicPage.cover ? "Cover · " : ""}${publicPage.settings.accent ? `${publicPage.settings.accent[0].toUpperCase()}${publicPage.settings.accent.slice(1)} · ` : ""}Your page, QR code and printable poster`}>
