@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { DAYS, type Day, type Hours } from "@/lib/ordering/catalog";
-import { saveOrderingAction, setOrderableAction } from "./ordering-actions";
+import { connectStripeAction, saveOrderingAction, setOrderableAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
 type Settings = { enabled: boolean; notice_minutes: number; min_order: number; max_order: number; hours: Hours; contacts_only: boolean; currency: string };
@@ -12,7 +12,9 @@ const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wed
 const NOTICE = [10, 15, 20, 30, 45, 60, 90, 120];
 
 /** "Orders": what customers' agents can order, when it can be picked up, and the limits. */
-export function OrderingEditor({ settings, items }: { settings: Settings; items: OrderingItem[] }) {
+export type Payments = { configured: boolean; connected: boolean; ready: boolean };
+
+export function OrderingEditor({ settings, items, payments }: { settings: Settings; items: OrderingItem[]; payments: Payments }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
@@ -44,14 +46,47 @@ export function OrderingEditor({ settings, items }: { settings: Settings; items:
   const chosen = items.filter((i) => i.orderable).length;
   const canChoose = shown.filter((i) => !i.reason && !i.orderable).map((i) => i.group_id);
 
+  const connectStripe = () =>
+    start(async () => {
+      setMessage(null);
+      const r = await connectStripeAction();
+      if (r.error || !r.url) return setMessage({ ok: false, text: r.error ?? "Couldn't reach Stripe just now." });
+      window.location.assign(r.url);
+    });
+
   return (
     <div className="space-y-5" data-testid="ordering">
+      {/* Payments: every order is paid when it's placed, straight to the business's own Stripe account. */}
+      <section className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3" aria-label="Payments" data-testid="stripe-status">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-soft" aria-hidden>💳</span>
+        <span className="min-w-0 flex-1">
+          {!payments.configured ? (
+            <span className="block text-sm">Payments aren&apos;t available on this AGENTME yet.</span>
+          ) : payments.ready ? (
+            <>
+              <span className="block text-sm font-medium">✓ Stripe connected</span>
+              <span className="block text-xs text-muted">Customers pay when they order, straight to your Stripe account. AGENTME takes no fee.</span>
+            </>
+          ) : (
+            <>
+              <span className="block text-sm font-medium">{payments.connected ? "Finish setting up Stripe" : "Connect Stripe to take orders"}</span>
+              <span className="block text-xs text-muted">{payments.connected ? "Stripe needs a few more details before you can take payments." : "Every order is paid when it's placed, straight to your own Stripe account. AGENTME takes no fee."}</span>
+            </>
+          )}
+        </span>
+        {payments.configured && (payments.ready ? (
+          <a href="https://dashboard.stripe.com" target="_blank" rel="noopener noreferrer" className="btn-ghost shrink-0 px-3 py-1 text-xs">Open Stripe</a>
+        ) : (
+          <button type="button" className="btn-primary shrink-0 px-3 py-1 text-xs" disabled={pending} onClick={connectStripe} data-testid="connect-stripe">{payments.connected ? "Finish setting up" : "Connect Stripe"}</button>
+        ))}
+      </section>
+
       <label className="flex items-start gap-3 rounded-xl border border-border p-3">
-        <input type="checkbox" className="mt-1" checked={form.enabled} disabled={pending} data-testid="ordering-enabled"
+        <input type="checkbox" className="mt-1" checked={form.enabled} disabled={pending || (!form.enabled && !payments.ready)} data-testid="ordering-enabled"
           onChange={(e) => { const enabled = e.target.checked; setForm((f) => ({ ...f, enabled })); save(enabled); }} />
         <span>
           <span className="block font-medium">Take orders through your agent</span>
-          <span className="block text-xs text-muted">Customers&apos; agents can see what you sell and order it for pickup. Every order is paid when it&apos;s placed: payments and ordering arrive in the next updates.</span>
+          <span className="block text-xs text-muted">{payments.ready ? "Customers' agents can see what you sell and order it for pickup. Every order is paid when it's placed." : "Connect Stripe first: every order is paid when it's placed."}</span>
         </span>
       </label>
 

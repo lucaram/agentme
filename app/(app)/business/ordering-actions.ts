@@ -6,6 +6,8 @@ import { adminClient } from "@/lib/supabase/admin";
 import { requireBusinessPermission } from "@/lib/business/access";
 import { groupItems, type PriceRow } from "@/lib/business/offerings-shared";
 import { OrderingInput, orderableReason, toMinor } from "@/lib/ordering/catalog";
+import { businessStripe, onboardingLink, paymentsConfigured } from "@/lib/payments/stripe";
+import { describeRetry, hit } from "@/lib/limits";
 
 type Out = { error?: string };
 
@@ -34,6 +36,8 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     const { count } = await db.from("business_prices").select("id", { count: "exact", head: true }).eq("agent_id", agent.id).eq("orderable", true);
     if (!count) return { error: "Choose at least one item customers can order first." };
     if (!Object.values(s.hours).some((windows) => windows?.length)) return { error: "Add your pickup hours first." };
+    // Every order is paid when it's placed: no payments, no orders.
+    if (!(await businessStripe(agent.id))?.charges_enabled) return { error: "Connect Stripe first: every order is paid when it's placed." };
   }
   const currency = await currencyOf(agent.id);
   const { error } = await db.from("business_ordering").upsert({
@@ -69,4 +73,18 @@ export async function setOrderableAction(groupIds: string[], orderable: boolean)
   }
   revalidatePath("/business");
   return { skipped: items.length - allowed.length };
+}
+
+/** Connect Stripe (or finish setting it up): the link to Stripe's own pages for this business. */
+export async function connectStripeAction(): Promise<Out & { url?: string }> {
+  const { agent } = await requireBusiness();
+  if (!paymentsConfigured()) return { error: "Payments aren't available on this AGENTME yet." };
+  const limit = await hit("stripeLinksPerAgent", agent.id);
+  if (!limit.allowed) return { error: `Please wait ${describeRetry(limit.retryAfterSeconds)} and try again.` };
+  try {
+    return { url: await onboardingLink(agent.id, agent.display_name) };
+  } catch (error) {
+    console.error("stripe onboarding unavailable", error instanceof Error ? error.message : error);
+    return { error: "Couldn't reach Stripe just now. Please try again." };
+  }
 }

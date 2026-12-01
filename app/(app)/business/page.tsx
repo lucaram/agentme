@@ -25,6 +25,7 @@ import { facilityName, groupItems, priceText, readingPrices, readingSource } fro
 import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
 import { orderingOf } from "@/lib/ordering/store";
+import { businessStripe, paymentsConfigured, syncAccount } from "@/lib/payments/stripe";
 import { fromMinor, orderableReason } from "@/lib/ordering/catalog";
 import { AddBusinessIntro } from "./AddBusinessIntro";
 import { WaysEditor } from "./WaysEditor";
@@ -77,6 +78,9 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const offerings = await offeringsOf(agent.id);
   // Orders through your agent: the settings, and which items can be (and are) ordered.
   const ordering = await orderingOf(agent.id);
+  // Still signing up with Stripe: ask Stripe for the account's status (it changes outside AGENTME).
+  const connected = paymentsConfigured() ? await businessStripe(agent.id) : null;
+  const stripeAccount = connected && !connected.charges_enabled ? (await syncAccount(connected.stripe_account_id).catch(() => null)) ?? connected : connected;
   const orderableGroups = new Set(offerings.prices.filter((p) => p.orderable).map((p) => p.group_id));
   const orderingItems: OrderingItem[] = groupItems(offerings.prices).filter((i) => !i.hidden).map((i) => ({
     group_id: i.group_id, name: i.item, category: i.category,
@@ -236,6 +240,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
             <OrderingEditor
               settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency }}
               items={orderingItems}
+              payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
             />
           </div>
         </Fold>

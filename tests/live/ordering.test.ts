@@ -52,7 +52,13 @@ describe.skipIf(!dbUp)("ordering catalogue (live)", () => {
     expect(await actions.saveOrderingAction(settings)).toEqual({ error: "Choose at least one item customers can order first." });
     expect(await actions.setOrderableAction([groups.pizza, groups.hire, groups.cake], true)).toEqual({ skipped: 1 }); // "from £150" can't be ordered
     expect(await actions.saveOrderingAction(settings)).toEqual({ error: "Add your pickup hours first." });
-    expect(await actions.saveOrderingAction({ ...settings, hours: { fri: [["12:00", "15:00"], ["18:00", "22:00"]] } })).toEqual({});
+    const withHours = { ...settings, hours: { fri: [["12:00", "15:00"], ["18:00", "22:00"]] as [string, string][] } };
+    // Every order is paid when it's placed: no Stripe that can take payments, no orders.
+    expect(await actions.saveOrderingAction(withHours)).toEqual({ error: "Connect Stripe first: every order is paid when it's placed." });
+    await f.db.from("business_stripe").insert({ agent_id: f.business.agent.id, stripe_account_id: `acct_test${Math.random().toString(36).slice(2, 10)}`, charges_enabled: false });
+    expect(await actions.saveOrderingAction(withHours)).toEqual({ error: "Connect Stripe first: every order is paid when it's placed." });
+    await f.db.from("business_stripe").update({ charges_enabled: true }).eq("agent_id", f.business.agent.id);
+    expect(await actions.saveOrderingAction(withHours)).toEqual({});
     const { data } = await f.db.from("business_ordering").select("*").eq("agent_id", f.business.agent.id).single();
     expect(data).toMatchObject({ enabled: true, max_order: 10000, currency: "GBP", hours: { fri: [["12:00", "15:00"], ["18:00", "22:00"]] } });
   });

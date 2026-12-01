@@ -9,6 +9,7 @@ describe("sign-in guard", () => {
     expect(guarded("/api/ucp/trattoria/.well-known/ucp")).toBe(false);
     expect(guarded("/api/ucp/trattoria/catalog/search")).toBe(false);
     expect(guarded("/api/a2a/trattoria")).toBe(false);
+    expect(guarded("/api/stripe/webhook")).toBe(false);
     expect(guarded("/business")).toBe(true);
     expect(guarded("/chats")).toBe(true);
   });
