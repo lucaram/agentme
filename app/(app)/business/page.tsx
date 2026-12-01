@@ -24,6 +24,7 @@ import { offeringsOf } from "@/lib/business/offerings";
 import { facilityName, groupItems, priceText, readingPrices, readingSource } from "@/lib/business/offerings-shared";
 import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
+import { LiveOrders } from "./LiveOrders";
 import { orderingOf } from "@/lib/ordering/store";
 import { businessStripe, paymentsConfigured, syncAccount } from "@/lib/payments/stripe";
 import { fromMinor, orderableReason } from "@/lib/ordering/catalog";
@@ -237,6 +238,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
         </Fold>
         <Fold name={SECTIONS} id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={ordering.enabled ? `Taking orders · ${orderingItems.filter((i) => i.orderable).length} items · pickup` : "Off · customers order and pay through their agent"}>
           <div className={BODY}>
+            <LiveOrders agentId={agent.id} />
             <OrderingEditor
               settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency }}
               items={orderingItems}

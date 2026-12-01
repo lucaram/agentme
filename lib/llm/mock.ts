@@ -1,3 +1,4 @@
+import { mockOrderParse, type MenuEntry } from "@/lib/ordering/order-parse";
 import {
   heuristicIntent,
   heuristicPlan,
@@ -126,6 +127,9 @@ export class MockProvider implements LLMProvider {
         break;
       case "compare_points":
         value = mockComparePoints(String(ctx.text ?? ""));
+        break;
+      case "order_parse":
+        value = mockOrderParse(String(ctx.text ?? ""), (ctx.menu ?? []) as MenuEntry[], String(ctx.today ?? ""));
         break;
       case "compare_cells":
         value = mockCompareCells((ctx.items ?? []) as { point: number; kind: string; text: string }[]);

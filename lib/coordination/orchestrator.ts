@@ -43,6 +43,7 @@ import { flightsConfigured } from "@/lib/travel/duffel";
 import { hotelsConfigured } from "@/lib/travel/liteapi";
 import { answerFlightRequest, answerHotelRequest } from "@/lib/travel/answer";
 import { answerEnergyRequest } from "@/lib/energy/answer";
+import { continueOrder, draftOrder } from "@/lib/ordering/agent-order";
 import { WHICH_PLACE, placeNote } from "@/lib/research/place";
 import { placeFor } from "@/lib/research/usual-place";
 import type { Proposal } from "./schemas";
@@ -90,6 +91,8 @@ export async function handleOwnerMessage(opts: {
     : null;
   // A file with no words: your agent says what it read.
   if (!text.trim() && files) return replyToOwner(agent, userId, conversationId, "What is this?", undefined, opts.here, files);
+  // The answer to an order question ("12-inch", "at 7:30"): the order asked about, completed.
+  if (!files && (await continueOrder({ buyer: agent, conversationId, text }))) return;
   if (await preparePersonAsk({ userId, agent, conversationId, text })) return;
   // ↩ Reply: what the owner is replying to, for the agent (as data).
   const replyCtx = opts.reply ? quoteContext(opts.reply.author, opts.reply.text) : undefined;
@@ -174,6 +177,8 @@ export async function handleOwnerMessage(opts: {
       if (files) await postMessage({ conversationId, from: "agent", agentId: agent.id, content: "I sent only the questions. Your files stay with you." });
       return;
     }
+    // One business that takes orders, and this is an order: an order card to approve and pay (or one question).
+    if (businesses.length === 1 && !files && (await draftOrder({ buyer: agent, conversationId, businessHandle: businesses[0].handle, text }))) return;
     await askBusinessesFor(agent, conversationId, businesses, withReplyContext(text, replyCtx));
     // Only your words go to a business: what's in your files stays with you.
     if (files) await postMessage({ conversationId, from: "agent", agentId: agent.id, content: "I sent only your message. Your files stay with you." });

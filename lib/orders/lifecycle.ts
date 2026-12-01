@@ -7,6 +7,7 @@ import { publicCatalog } from "@/lib/ordering/store";
 import { checkMandate, spendMandate } from "@/lib/mandates/store";
 import type { CartLine } from "@/lib/mandates/cart";
 import { businessStripe, createCheckout, expireCheckout, refundPayment } from "@/lib/payments/stripe";
+import { announce } from "./notify";
 
 /**
  * An order's life: approved (a signed mandate, used once) → paid on the business's own Stripe account →
@@ -104,7 +105,12 @@ export async function markPaid(p: { orderId: string; sessionId: string; account:
     paid_at: new Date(now).toISOString(), accept_by: new Date(now + ACCEPT_WITHIN_MS).toISOString(), payment_intent_id: p.paymentIntentId,
   });
   if (!paid) return null;
-  if (p.amount !== order.total_amount || (p.currency ?? "").toUpperCase() !== order.currency) return refundAndClose(paid, ["paid"], "cancelled", "The payment didn't match the order.");
+  if (p.amount !== order.total_amount || (p.currency ?? "").toUpperCase() !== order.currency) {
+    const refunded = await refundAndClose(paid, ["paid"], "cancelled", "The payment didn't match the order.");
+    if (refunded) await announce(refunded, "refunded_mismatch");
+    return refunded;
+  }
+  await announce(paid, "paid");
   return paid;
 }
 
@@ -134,14 +140,25 @@ export async function refundOrder(order: OrderRow): Promise<OrderRow | null> {
 
 export const acceptOrder = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) => {
   if (o.accept_by && Date.parse(o.accept_by) < Date.now()) return { error: "It's too late to accept this order: it's being refunded." };
-  return (await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString() })) ? {} : { error: "This order can't be accepted now." };
+  const done = await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString() });
+  if (!done) return { error: "This order can't be accepted now." };
+  await announce(done, "accepted");
+  return {};
 });
 
-export const declineOrder = (orderId: string, businessAgentId: string, reason: string) => byBusiness(orderId, businessAgentId, async (o) =>
-  (await refundAndClose(o, ["paid"], "declined", reason.trim().slice(0, 300) || "The business couldn't take this order.")) ? {} : { error: "This order can't be declined now." });
+export const declineOrder = (orderId: string, businessAgentId: string, reason: string) => byBusiness(orderId, businessAgentId, async (o) => {
+  const done = await refundAndClose(o, ["paid"], "declined", reason.trim().slice(0, 300) || "The business couldn't take this order.");
+  if (!done) return { error: "This order can't be declined now." };
+  await announce(done, "declined");
+  return {};
+});
 
-export const markReady = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) =>
-  (await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString() })) ? {} : { error: "Accept the order first." });
+export const markReady = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) => {
+  const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString() });
+  if (!done) return { error: "Accept the order first." };
+  await announce(done, "ready");
+  return {};
+});
 
 export const markCollected = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) =>
   (await move(o.id, ["accepted", "ready"], "collected", { closed_at: new Date().toISOString() })) ? {} : { error: "This order can't be marked collected now." });
@@ -163,7 +180,12 @@ export async function cancelOrder(orderId: string, buyerUserId: string): Promise
     if (closed?.checkout_session_id) await expireCheckout(closed.stripe_account_id, closed.checkout_session_id);
     return closed ? {} : { error: "This order can't be cancelled now." };
   }
-  if (order.status === "paid") return (await refundAndClose(order, ["paid"], "cancelled", "Cancelled by you.")) ? {} : { error: "This order can't be cancelled now." };
+  if (order.status === "paid") {
+    const done = await refundAndClose(order, ["paid"], "cancelled", "Cancelled by you.");
+    if (!done) return { error: "This order can't be cancelled now." };
+    await announce(done, "cancelled_by_customer");
+    return {};
+  }
   return { error: "The business has already accepted this order, so it can't be cancelled here. Contact the business." };
 }
 
@@ -173,7 +195,12 @@ export async function cancelOrder(orderId: string, buyerUserId: string): Promise
 export async function expireUnaccepted(): Promise<number> {
   const { data } = await adminClient().from("orders").select("*").eq("status", "paid").lt("accept_by", new Date().toISOString()).limit(50);
   let n = 0;
-  for (const o of (data ?? []) as unknown as OrderRow[]) if (await refundAndClose(o, ["paid"], "expired", "The business didn't answer in time.")) n++;
+  for (const o of (data ?? []) as unknown as OrderRow[]) {
+    const done = await refundAndClose(o, ["paid"], "expired", "The business didn't answer in time.");
+    if (!done) continue;
+    n++;
+    await announce(done, "expired");
+  }
   return n;
 }
 
