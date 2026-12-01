@@ -1,0 +1,186 @@
+import "server-only";
+import { adminClient } from "@/lib/supabase/admin";
+import { asJson } from "@/lib/data/json";
+import { getRelationship } from "@/lib/data/agents";
+import { describeRetry, hit } from "@/lib/limits";
+import { publicCatalog } from "@/lib/ordering/store";
+import { checkMandate, spendMandate } from "@/lib/mandates/store";
+import type { CartLine } from "@/lib/mandates/cart";
+import { businessStripe, createCheckout, expireCheckout, refundPayment } from "@/lib/payments/stripe";
+
+/**
+ * An order's life: approved (a signed mandate, used once) → paid on the business's own Stripe account →
+ * the business accepts within 15 minutes → ready → collected. Declined, cancelled before acceptance, or
+ * not answered in time: refunded in full, automatically. Every step is one atomic status change, so two
+ * people (or a retry) can never both move the same order.
+ */
+export const ACCEPT_WITHIN_MS = 15 * 60_000;
+
+export type OrderStatus = "awaiting_payment" | "paid" | "accepted" | "ready" | "collected" | "declined" | "cancelled" | "expired";
+export type OrderRow = {
+  id: string; buyer_user_id: string | null; buyer_agent_id: string | null; business_agent_id: string; mandate_id: string; status: OrderStatus;
+  currency: string; total_amount: number; lines: CartLine[]; fulfilment: { type: string; at?: string }; shared: { name?: string };
+  stripe_account_id: string; checkout_session_id: string | null; payment_intent_id: string | null; paid_at: string | null; accept_by: string | null;
+  refund_id: string | null; refunded_at: string | null; reason: string | null; created_at: string;
+};
+
+export async function getOrder(id: string): Promise<OrderRow | null> {
+  const { data } = await adminClient().from("orders").select("*").eq("id", id).maybeSingle();
+  return data as OrderRow | null;
+}
+
+/** Move an order from one of `from` to `to` (with more changes), only if it's still there: null if it wasn't. */
+async function move(id: string, from: OrderStatus[], to: OrderStatus, patch: Record<string, unknown> = {}): Promise<OrderRow | null> {
+  const { data } = await adminClient().from("orders").update({ status: to, updated_at: new Date().toISOString(), ...patch }).eq("id", id).in("status", from).select("*").maybeSingle();
+  return data as OrderRow | null;
+}
+
+/**
+ * Place an approved order: the mandate is checked in full (signed, unchanged, this buyer, used once),
+ * the business must take orders and payments, and every line must still be in its catalogue at the
+ * approved price. Then a payment page on the business's account. Nothing reaches the business until it's paid.
+ */
+export async function placeOrder(opts: { userId: string; buyerAgentId: string; mandateId: string }): Promise<{ orderId: string; paymentUrl: string } | { error: string }> {
+  const limit = await hit("ordersPerUser", opts.userId);
+  if (!limit.allowed) return { error: `You've placed a lot of orders just now. Try again in ${describeRetry(limit.retryAfterSeconds)}.` };
+  const { data: m } = await adminClient().from("mandates").select("merchant_agent_id, user_id").eq("id", opts.mandateId).maybeSingle();
+  if (!m || m.user_id !== opts.userId || !m.merchant_agent_id) return { error: "This approval isn't yours." };
+  const checked = await checkMandate(opts.mandateId, { buyerAgentId: opts.buyerAgentId, merchantAgentId: m.merchant_agent_id });
+  if (!checked.ok) return { error: checked.reason };
+  const mandate = checked.mandate;
+  const catalog = await publicCatalog(mandate.merchant.handle);
+  if (!catalog || catalog.agentId !== m.merchant_agent_id) return { error: "This business isn't taking orders right now." };
+  if (catalog.settings.contacts_only && (await getRelationship(opts.buyerAgentId, catalog.agentId)) !== "accepted") return { error: "This business only takes orders from its contacts." };
+  const account = await businessStripe(catalog.agentId);
+  if (!account?.charges_enabled) return { error: "This business can't take payments right now." };
+  // The approved prices must still be the business's prices.
+  const variants = new Map(catalog.products.flatMap((p) => p.variants.map((v) => [v.id, v.price] as const)));
+  for (const line of mandate.line_items) {
+    const price = variants.get(line.variant_id);
+    if (!price || price.amount !== line.unit_amount || price.currency !== mandate.currency) return { error: `${line.title} has changed or isn't available. Please check your order again.` };
+  }
+  if (mandate.total_amount < catalog.settings.min_order) return { error: "The order is below the business's minimum." };
+  if (mandate.total_amount > catalog.settings.max_order) return { error: "The order is above the most this business accepts." };
+  // The approval is used now, once: a second attempt with it is refused.
+  if (!(await spendMandate(opts.mandateId))) return { error: "This approval was already used." };
+
+  const { data: order, error } = await adminClient().from("orders").insert({
+    buyer_user_id: opts.userId, buyer_agent_id: opts.buyerAgentId, business_agent_id: catalog.agentId, mandate_id: opts.mandateId,
+    currency: mandate.currency, total_amount: mandate.total_amount, lines: asJson(mandate.line_items), fulfilment: asJson(mandate.fulfilment), shared: asJson(mandate.shared),
+    stripe_account_id: account.stripe_account_id,
+  }).select("id").single();
+  if (error || !order) return { error: "Couldn't place the order. Please try again." };
+  try {
+    const session = await createCheckout({ id: order.id, stripe_account_id: account.stripe_account_id, currency: mandate.currency, lines: mandate.line_items });
+    // The payment page belongs to this order: without that link, a payment couldn't be matched, so no page.
+    const { error: saved } = await adminClient().from("orders").update({ checkout_session_id: session.id, updated_at: new Date().toISOString() }).eq("id", order.id);
+    if (saved || !session.url) {
+      await expireCheckout(account.stripe_account_id, session.id);
+      throw new Error(saved ? `Couldn't keep the payment page: ${saved.message}` : "No payment page");
+    }
+    return { orderId: order.id, paymentUrl: session.url };
+  } catch (e) {
+    console.error("checkout unavailable", e instanceof Error ? e.message : e);
+    await move(order.id, ["awaiting_payment"], "cancelled", { reason: "Payment couldn't start.", closed_at: new Date().toISOString() });
+    return { error: "Payment couldn't start. Please try again." };
+  }
+}
+
+/**
+ * Stripe says the payment page was paid. Only for the account, amount and currency we asked for (anything
+ * else is refunded and cancelled). The business then has 15 minutes to accept.
+ */
+export async function markPaid(p: { orderId: string; sessionId: string; account: string | null; paymentIntentId: string | null; amount: number | null; currency: string | null }): Promise<OrderRow | null> {
+  const order = await getOrder(p.orderId);
+  if (!order || order.checkout_session_id !== p.sessionId || order.stripe_account_id !== p.account) return null;
+  const now = Date.now();
+  // Cancelled while the payment page was still open, then paid anyway: it stays cancelled, and is refunded.
+  if (order.status === "cancelled" && !order.payment_intent_id && p.paymentIntentId) {
+    const { data } = await adminClient().from("orders").update({ payment_intent_id: p.paymentIntentId, paid_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString() }).eq("id", order.id).eq("status", "cancelled").is("payment_intent_id", null).select("*").maybeSingle();
+    if (data) await refundOrder(data as unknown as OrderRow);
+    return null;
+  }
+  const paid = await move(order.id, ["awaiting_payment"], "paid", {
+    paid_at: new Date(now).toISOString(), accept_by: new Date(now + ACCEPT_WITHIN_MS).toISOString(), payment_intent_id: p.paymentIntentId,
+  });
+  if (!paid) return null;
+  if (p.amount !== order.total_amount || (p.currency ?? "").toUpperCase() !== order.currency) return refundAndClose(paid, ["paid"], "cancelled", "The payment didn't match the order.");
+  return paid;
+}
+
+/** The payment page expired unpaid: the order is cancelled. */
+export const markUnpaid = (orderId: string) => move(orderId, ["awaiting_payment"], "cancelled", { reason: "Not paid in time.", closed_at: new Date().toISOString() });
+
+/** Refund in full and close (a refund that fails is retried by the sweeper). */
+async function refundAndClose(order: OrderRow, from: OrderStatus[], to: "declined" | "cancelled" | "expired", reason: string): Promise<OrderRow | null> {
+  const closed = await move(order.id, from, to, { reason, closed_at: new Date().toISOString() });
+  if (!closed) return null;
+  return (await refundOrder(closed)) ?? closed;
+}
+
+export async function refundOrder(order: OrderRow): Promise<OrderRow | null> {
+  if (!order.payment_intent_id || order.refunded_at) return null;
+  try {
+    const refund = await refundPayment({ id: order.id, stripe_account_id: order.stripe_account_id, payment_intent_id: order.payment_intent_id });
+    const { data } = await adminClient().from("orders").update({ refund_id: refund.id, refunded_amount: refund.amount, refunded_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", order.id).is("refunded_at", null).select("*").maybeSingle();
+    return data as OrderRow | null;
+  } catch (e) {
+    console.error("refund failed (will retry)", order.id, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the business's side
+
+export const acceptOrder = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) => {
+  if (o.accept_by && Date.parse(o.accept_by) < Date.now()) return { error: "It's too late to accept this order: it's being refunded." };
+  return (await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString() })) ? {} : { error: "This order can't be accepted now." };
+});
+
+export const declineOrder = (orderId: string, businessAgentId: string, reason: string) => byBusiness(orderId, businessAgentId, async (o) =>
+  (await refundAndClose(o, ["paid"], "declined", reason.trim().slice(0, 300) || "The business couldn't take this order.")) ? {} : { error: "This order can't be declined now." });
+
+export const markReady = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) =>
+  (await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString() })) ? {} : { error: "Accept the order first." });
+
+export const markCollected = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) =>
+  (await move(o.id, ["accepted", "ready"], "collected", { closed_at: new Date().toISOString() })) ? {} : { error: "This order can't be marked collected now." });
+
+async function byBusiness(orderId: string, businessAgentId: string, act: (o: OrderRow) => Promise<{ error?: string }>): Promise<{ error?: string }> {
+  const order = await getOrder(orderId);
+  if (!order || order.business_agent_id !== businessAgentId) return { error: "Not found." };
+  return act(order);
+}
+
+// ---------------------------------------------------------------- the customer's side
+
+/** Cancel before the business accepts: an unpaid order just closes; a paid one is refunded in full. */
+export async function cancelOrder(orderId: string, buyerUserId: string): Promise<{ error?: string }> {
+  const order = await getOrder(orderId);
+  if (!order || order.buyer_user_id !== buyerUserId) return { error: "Not found." };
+  if (order.status === "awaiting_payment") {
+    const closed = await move(order.id, ["awaiting_payment"], "cancelled", { reason: "Cancelled by you.", closed_at: new Date().toISOString() });
+    if (closed?.checkout_session_id) await expireCheckout(closed.stripe_account_id, closed.checkout_session_id);
+    return closed ? {} : { error: "This order can't be cancelled now." };
+  }
+  if (order.status === "paid") return (await refundAndClose(order, ["paid"], "cancelled", "Cancelled by you.")) ? {} : { error: "This order can't be cancelled now." };
+  return { error: "The business has already accepted this order, so it can't be cancelled here. Contact the business." };
+}
+
+// ---------------------------------------------------------------- the sweeper
+
+/** Paid orders the business didn't accept in 15 minutes: refunded and closed. */
+export async function expireUnaccepted(): Promise<number> {
+  const { data } = await adminClient().from("orders").select("*").eq("status", "paid").lt("accept_by", new Date().toISOString()).limit(50);
+  let n = 0;
+  for (const o of (data ?? []) as unknown as OrderRow[]) if (await refundAndClose(o, ["paid"], "expired", "The business didn't answer in time.")) n++;
+  return n;
+}
+
+/** Closed, paid orders whose refund didn't go through yet: try again. */
+export async function retryRefunds(): Promise<number> {
+  const { data } = await adminClient().from("orders").select("*").in("status", ["declined", "cancelled", "expired"]).not("payment_intent_id", "is", null).is("refunded_at", null).limit(50);
+  let n = 0;
+  for (const o of (data ?? []) as unknown as OrderRow[]) if (await refundOrder(o)) n++;
+  return n;
+}

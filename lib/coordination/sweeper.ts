@@ -11,6 +11,7 @@ import { pruneAnswerLog } from "@/lib/business/answer-log";
 import { pruneChatAttachments } from "@/lib/chat/files";
 import { nudgeInactiveModerators, sendDigests } from "@/lib/social/digest";
 import { expireGroupInvites } from "@/lib/social/groups";
+import { expireUnaccepted, retryRefunds } from "@/lib/orders/lifecycle";
 
 const SWEEP_EVERY_MS = 30_000;
 const PRUNE_EVERY_MS = 15 * 60_000;
@@ -42,6 +43,8 @@ const MAINTENANCE: readonly (readonly [string, () => Promise<unknown>])[] = [
   ["appeals", () => autoResolveAppeals()],
   ["digests", () => sendDigests()],
   ["quiet moderators", () => nudgeInactiveModerators()],
+  // Orders: refunds that didn't go through the first time.
+  ["order refunds", () => retryRefunds()],
 ];
 
 export function startSweeper() {
@@ -78,6 +81,9 @@ export function startSweeper() {
     try {
       const resumed = await recoverStuckTasks();
       if (resumed) console.log(`[agentme] resumed ${resumed} interrupted task(s)`);
+      // Paid orders the business didn't accept within 15 minutes: refunded (checked every tick, so on time).
+      const expired = await expireUnaccepted().catch(() => 0);
+      if (expired) console.log(`[agentme] refunded ${expired} order(s) the business didn't answer`);
     } catch (error) {
       console.error("[agentme] sweeper error", error instanceof Error ? error.message : error);
     } finally {
