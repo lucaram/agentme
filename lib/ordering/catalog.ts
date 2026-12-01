@@ -33,7 +33,7 @@ export const OrderingInput = z.object({
 }).refine((s) => s.min_order <= s.max_order, { message: "The minimum order can't be more than the most an order can be." });
 
 /** Digits after the point in a currency (2 for GBP, 0 for JPY). */
-const exponent = (currency: string) => {
+export const exponent = (currency: string) => {
   try {
     return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {

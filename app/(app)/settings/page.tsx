@@ -5,6 +5,7 @@ import { isManagedLogin } from "@/lib/identities";
 import { appearanceSummary } from "@/lib/appearance";
 import { currentAppearance } from "@/lib/appearance-server";
 import { platformModerator, platformOperator } from "@/lib/moderation/access";
+import { passkeysOf } from "@/lib/passkeys/webauthn";
 
 const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts", anyone: "Anyone", nobody: "Nobody" };
 
@@ -19,6 +20,8 @@ export default async function SettingsPage() {
   const look = await currentAppearance();
   const platformStaff = await platformModerator();
   const operator = await platformOperator();
+  // Passkeys approve orders your agent prepares (personal accounts).
+  const passkeys = personal && !agent.guest ? (await passkeysOf(user.id)).length : 0;
 
   const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
@@ -43,6 +46,9 @@ export default async function SettingsPage() {
             : "When you're free, food & drink, hobbies, where you are, and more",
           testId: "about-you-link",
         }]
+      : []),
+    ...(personal && !agent.guest
+      ? [{ href: "/settings/passkeys", icon: "🔑", title: "Passkeys", summary: passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"} · approve orders with Face ID, a fingerprint or your PIN` : "Set one up to approve orders your agent prepares", testId: "passkeys-link" }]
       : []),
     {
       href: "/settings/personalise",
