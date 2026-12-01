@@ -27,6 +27,8 @@ export const LIMITS = {
   flightSearchesPerUser: { windowSeconds: 3600, max: 30 },
   /** Hotel searches a user may make (each asks for rates across a city's hotels). */
   hotelSearchesPerUser: { windowSeconds: 3600, max: 30 },
+  /** Setting up, removing and testing passkeys. */
+  passkeyActionsPerUser: { windowSeconds: 600, max: 30 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */
   ucpPerIp: { windowSeconds: 60, max: 60 },
   ucpPerBusiness: { windowSeconds: 60, max: 600 },

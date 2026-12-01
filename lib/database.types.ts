@@ -517,6 +517,21 @@ isOneToOne: true
                   Insert: { agent_id: string; enabled?: boolean; pickup?: boolean; notice_minutes?: number; min_order?: number; max_order?: number; currency?: string; timezone?: string; hours?: Json; contacts_only?: boolean; updated_at?: string }
                   Update: { enabled?: boolean; pickup?: boolean; notice_minutes?: number; min_order?: number; max_order?: number; currency?: string; timezone?: string; hours?: Json; contacts_only?: boolean; updated_at?: string }
                   Relationships: []
+                },"passkeys": {
+                  Row: { id: string; user_id: string; credential_id: string; public_key: string; counter: number; transports: string[]; name: string; created_at: string; last_used_at: string | null }
+                  Insert: { id?: string; user_id: string; credential_id: string; public_key: string; counter?: number; transports?: string[]; name: string; created_at?: string; last_used_at?: string | null }
+                  Update: { counter?: number; transports?: string[]; name?: string; last_used_at?: string | null }
+                  Relationships: []
+                },"webauthn_challenges": {
+                  Row: { id: string; user_id: string; purpose: string; challenge: string; mandate_id: string | null; expires_at: string; used_at: string | null; created_at: string }
+                  Insert: { id?: string; user_id: string; purpose: string; challenge: string; mandate_id?: string | null; expires_at: string; used_at?: string | null; created_at?: string }
+                  Update: { used_at?: string | null }
+                  Relationships: []
+                },"mandates": {
+                  Row: { id: string; user_id: string; buyer_agent_id: string | null; merchant_agent_id: string | null; kind: string; contents: Json; hash: string; nonce: string; status: string; credential_id: string | null; signature: Json | null; expires_at: string; signed_at: string | null; used_at: string | null; created_at: string }
+                  Insert: { id?: string; user_id: string; buyer_agent_id?: string | null; merchant_agent_id?: string | null; kind?: string; contents: Json; hash: string; nonce: string; status?: string; credential_id?: string | null; signature?: Json | null; expires_at: string; signed_at?: string | null; used_at?: string | null; created_at?: string }
+                  Update: { contents?: Json; hash?: string; status?: string; credential_id?: string | null; signature?: Json | null; expires_at?: string; signed_at?: string | null; used_at?: string | null }
+                  Relationships: []
                 },"business_facilities": {
                   Row: { agent_id: string; key: string; label: string | null; status: string; evidence: string | null; source_url: string | null; source_label: string | null; visibility: string; confirmed: boolean; hidden: boolean; updated_at: string }
                   Insert: { agent_id: string; key: string; label?: string | null; status: string; evidence?: string | null; source_url?: string | null; source_label?: string | null; visibility?: string; confirmed?: boolean; hidden?: boolean; updated_at?: string }
