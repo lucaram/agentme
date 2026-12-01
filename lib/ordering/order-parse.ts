@@ -8,11 +8,12 @@ import type { CartLine } from "@/lib/mandates/cart";
 import type { UcpProduct } from "./catalog";
 
 export const OrderParseSchema = z.object({
-  is_order: z.boolean().describe("true when the owner wants to order items from this business (to pick up); false for a question about it."),
+  is_order: z.boolean().describe("true when the owner wants to order items from this business (to pick up or have delivered); false for a question about it."),
+  fulfilment: z.enum(["pickup", "delivery", ""]).describe("pickup (they'll collect it) or delivery (brought to them), as they said it most recently; empty if not said."),
   lines: z.array(z.object({ code: z.string().describe("The menu code (v1, v2…) of an item they want."), quantity: z.number().describe("How many (1 if not said).") })),
   unclear: z.array(z.object({ said: z.string().describe("What they said, e.g. 'a margherita'."), codes: z.array(z.string()).describe("The menu codes it could be (e.g. its sizes).") })).describe("Items that match more than one menu entry (a size or option not said)."),
   not_found: z.array(z.string()).describe("Things they asked for that aren't on the menu."),
-  pickup: z.string().describe("The pickup time as YYYY-MM-DDTHH:MM in the business's local time, worked out from today's date; empty if not said."),
+  time: z.string().describe("When they want it (to pick up, or delivered) as YYYY-MM-DDTHH:MM in the business's local time, worked out from today's date; empty if not said."),
 });
 export type OrderParse = z.infer<typeof OrderParseSchema>;
 
@@ -49,13 +50,15 @@ export const unclearQuestion = (u: { said: string; options: MenuEntry[] }) =>
   `Which ${u.said.replace(/^(a|an|the|some|\d+)\s+/i, "")}: ${u.options.map((o) => `${o.variant.title} (${money(o.variant.price.amount, o.variant.price.currency)})`).join(", ").replace(/, ([^,]*)$/, " or $1")}?`;
 
 /**
- * The test stand-in for reading an order: "2 margherita 12-inch and a tiramisu … at 19:00". Matches menu
+ * The test stand-in for reading an order: "2 margherita 12-inch and a tiramisu … delivered at 19:00". Matches menu
  * names (and options) by words; an item with several options and none said is unclear.
  */
 export function mockOrderParse(text: string, menu: MenuEntry[], today: string): OrderParse {
   const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
   const said = norm(text);
-  const ordering = /\b(order|get me|i('ll| will) have|i want|i'd like|for pickup|to collect)\b/.test(said);
+  const ordering = /\b(order|get me|i('ll| will) have|i want|i'd like|for pickup|to collect|deliver)\b/.test(said);
+  // The way they said last wins ("…for delivery" then "pick it up instead").
+  const ways = [...said.matchAll(/\b(deliver(?:y|ed)?|pick ?(?:it )?up|pickup|collect)\b/g)].map((m) => (m[1].startsWith("deliver") ? "delivery" : "pickup") as "pickup" | "delivery");
   const lines: OrderParse["lines"] = [];
   const unclear: OrderParse["unclear"] = [];
   for (const title of [...new Set(menu.map((e) => e.product.title))]) {
@@ -70,5 +73,5 @@ export function mockOrderParse(text: string, menu: MenuEntry[], today: string): 
     else lines.push({ code: (option ?? entries[0]).code, quantity });
   }
   const time = said.match(/\bat\s+(\d{1,2})[:.](\d{2})\b/);
-  return { is_order: ordering && (lines.length > 0 || unclear.length > 0), lines, unclear, not_found: [], pickup: time ? `${today}T${time[1].padStart(2, "0")}:${time[2]}` : "" };
+  return { is_order: ordering && (lines.length > 0 || unclear.length > 0), fulfilment: ways.at(-1) ?? "", lines, unclear, not_found: [], time: time ? `${today}T${time[1].padStart(2, "0")}:${time[2]}` : "" };
 }

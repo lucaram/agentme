@@ -25,7 +25,7 @@ async function currencyOf(agentId: string) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "GBP";
 }
 
-/** "Take orders through your agent": on or off, pickup hours, notice, limits, who may order. */
+/** "Take orders through your agent": on or off, pickup and delivery (areas, fee, hours), notice, limits, who may order. */
 export async function saveOrderingAction(input: z.input<typeof OrderingInput>): Promise<Out> {
   const { agent } = await requireBusiness();
   const parsed = OrderingInput.safeParse(input);
@@ -35,15 +35,20 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
   if (s.enabled) {
     const { count } = await db.from("business_prices").select("id", { count: "exact", head: true }).eq("agent_id", agent.id).eq("orderable", true);
     if (!count) return { error: "Choose at least one item customers can order first." };
-    if (!Object.values(s.hours).some((windows) => windows?.length)) return { error: "Add your pickup hours first." };
+    const open = (h: typeof s.hours) => Object.values(h).some((windows) => windows?.length);
+    if (s.pickup && !open(s.hours)) return { error: "Add your pickup hours first." };
+    if (s.delivery && !s.delivery_areas.length) return { error: "Add the postcode districts you deliver to first." };
+    if (s.delivery && !open(s.delivery_hours)) return { error: "Add your delivery hours first." };
     // Every order is paid when it's placed: no payments, no orders.
     if (!(await businessStripe(agent.id))?.charges_enabled) return { error: "Connect Stripe first: every order is paid when it's placed." };
   }
   const currency = await currencyOf(agent.id);
   const { error } = await db.from("business_ordering").upsert({
-    agent_id: agent.id, enabled: s.enabled, pickup: true, notice_minutes: s.notice_minutes,
+    agent_id: agent.id, enabled: s.enabled, pickup: s.pickup, notice_minutes: s.notice_minutes,
     min_order: toMinor(s.min_order, currency), max_order: toMinor(s.max_order, currency), currency,
     hours: s.hours, contacts_only: s.contacts_only, updated_at: new Date().toISOString(),
+    delivery: s.delivery, delivery_areas: s.delivery_areas, delivery_fee: toMinor(s.delivery_fee, currency), delivery_min_order: toMinor(s.delivery_min_order, currency),
+    delivery_notice_minutes: s.delivery_notice_minutes, delivery_hours: s.delivery_hours,
   });
   if (error) return { error: "Couldn't save your ordering settings. Please try again." };
   revalidatePath("/business");

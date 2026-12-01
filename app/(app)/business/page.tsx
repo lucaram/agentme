@@ -236,11 +236,12 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
             </section>
           </Tabs>
         </Fold>
-        <Fold name={SECTIONS} id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={ordering.enabled ? `Taking orders · ${orderingItems.filter((i) => i.orderable).length} items · pickup` : "Off · customers order and pay through their agent"}>
+        <Fold name={SECTIONS} id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={ordering.enabled ? `Taking orders · ${orderingItems.filter((i) => i.orderable).length} items · ${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" & ")}` : "Off · customers order and pay through their agent"}>
           <div className={BODY}>
             <LiveOrders agentId={agent.id} />
             <OrderingEditor
-              settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency }}
+              settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
+                pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.delivery_hours }}
               items={orderingItems}
               payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
             />

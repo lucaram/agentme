@@ -11,7 +11,11 @@ export async function orderingOf(agentId: string): Promise<OrderingSettings> {
   const { data } = await adminClient().from("business_ordering").select("*").eq("agent_id", agentId).maybeSingle();
   if (!data) return DEFAULT_ORDERING;
   const hours = HoursSchema.safeParse(data.hours);
-  return { enabled: data.enabled, pickup: data.pickup, notice_minutes: data.notice_minutes, min_order: data.min_order, max_order: data.max_order, currency: data.currency, timezone: data.timezone, hours: hours.success ? hours.data : {}, contacts_only: data.contacts_only };
+  const deliveryHours = HoursSchema.safeParse(data.delivery_hours);
+  return {
+    enabled: data.enabled, pickup: data.pickup, notice_minutes: data.notice_minutes, min_order: data.min_order, max_order: data.max_order, currency: data.currency, timezone: data.timezone, hours: hours.success ? hours.data : {}, contacts_only: data.contacts_only,
+    delivery: data.delivery, delivery_areas: data.delivery_areas ?? [], delivery_fee: data.delivery_fee, delivery_min_order: data.delivery_min_order, delivery_notice_minutes: data.delivery_notice_minutes, delivery_hours: deliveryHours.success ? deliveryHours.data : {},
+  };
 }
 
 export const ucpEndpoint = (handle: string) => `${env.appUrl.replace(/\/$/, "")}/api/ucp/${handle}`;

@@ -58,7 +58,7 @@ describe("reading an order against the menu", () => {
   });
 
   it("maps codes to catalogue prices, merges repeats and bounds quantities", () => {
-    const parsed: OrderParse = { is_order: true, lines: [{ code: "V2", quantity: 2 }, { code: "v2", quantity: 1 }, { code: "v3", quantity: 99 }, { code: "v9", quantity: 1 }, { code: "v1", quantity: -4 }], unclear: [], not_found: [" anchovies "], pickup: "" };
+    const parsed: OrderParse = { is_order: true, fulfilment: "", lines: [{ code: "V2", quantity: 2 }, { code: "v2", quantity: 1 }, { code: "v3", quantity: 99 }, { code: "v9", quantity: 1 }, { code: "v1", quantity: -4 }], unclear: [], not_found: [" anchovies "], time: "" };
     const r = resolveOrder(parsed, MENU);
     expect(r.lines).toEqual([
       { product_id: "p1", variant_id: "m12", title: "Margherita (12-inch)", quantity: 3, unit_amount: 850 },
@@ -69,18 +69,78 @@ describe("reading an order against the menu", () => {
   });
 
   it("asks which one when an item has several options", () => {
-    const r = resolveOrder({ is_order: true, lines: [], unclear: [{ said: "2 margheritas", codes: ["v1", "v2"] }, { said: "a tiramisu", codes: ["v3"] }], not_found: [], pickup: "" }, MENU);
+    const r = resolveOrder({ is_order: true, fulfilment: "", lines: [], unclear: [{ said: "2 margheritas", codes: ["v1", "v2"] }, { said: "a tiramisu", codes: ["v3"] }], not_found: [], time: "" }, MENU);
     expect(r.unclear).toHaveLength(1);
     expect(unclearQuestion(r.unclear[0])).toBe("Which margheritas: 10-inch (£7.50) or 12-inch (£8.50)?");
   });
 
   it("the test stand-in reads simple orders", () => {
     expect(mockOrderParse("order 2 margherita 12-inch and a tiramisu at 19:00", MENU, "2026-12-04")).toEqual({
-      is_order: true, lines: [{ code: "v2", quantity: 2 }, { code: "v3", quantity: 1 }], unclear: [], not_found: [], pickup: "2026-12-04T19:00",
+      is_order: true, fulfilment: "", lines: [{ code: "v2", quantity: 2 }, { code: "v3", quantity: 1 }], unclear: [], not_found: [], time: "2026-12-04T19:00",
     });
     const vague = mockOrderParse("I'd like 2 margheritas", MENU, "2026-12-04");
     expect(vague.unclear).toEqual([{ said: "Margherita", codes: ["v1", "v2"] }]);
-    expect(vague.pickup).toBe("");
+    expect(vague.time).toBe("");
     expect(mockOrderParse("do you have tiramisu?", MENU, "2026-12-04").is_order).toBe(false);
+  });
+});
+
+describe("delivery", () => {
+  it("reads postcodes and the districts a business delivers to", async () => {
+    const { normalisePostcode, districtOf } = await import("@/lib/ordering/delivery");
+    const { parseAreas } = await import("@/lib/ordering/catalog");
+    expect(normalisePostcode("sw1a1aa")).toBe("SW1A 1AA");
+    expect(normalisePostcode(" e1 6an ")).toBe("E1 6AN");
+    expect(normalisePostcode("M60 1QD")).toBe("M60 1QD");
+    expect(normalisePostcode("12345")).toBeNull();
+    expect(districtOf("sw1a 1aa")).toBe("SW1A");
+    expect(districtOf("nonsense")).toBeNull();
+    expect(parseAreas("sw1a, SW1V e1;SW1A  12345")).toEqual({ areas: ["SW1A", "SW1V", "E1"], invalid: ["12345"] });
+  });
+
+  it("checks an address before it's saved", async () => {
+    const { AddressInput } = await import("@/lib/ordering/delivery");
+    const ok = AddressInput.safeParse({ label: "Home", line1: "1 High St", city: "London", postcode: "sw1a1aa", phone: "+44 7700 900123" });
+    expect(ok.success && ok.data).toEqual({ label: "Home", line1: "1 High St", line2: "", city: "London", postcode: "SW1A 1AA", phone: "+44 7700 900123", instructions: "" });
+    const bad = AddressInput.safeParse({ label: "Home", line1: "1 High St", city: "London", postcode: "nowhere", phone: "+44 7700 900123" });
+    expect(bad.success ? null : bad.error.issues[0].message).toBe("That doesn't look like a UK postcode.");
+    expect(AddressInput.safeParse({ label: "Home", line1: "1 High St", city: "London", postcode: "E1 6AN", phone: "call me" }).success).toBe(false);
+  });
+
+  it("the delivery fee is its own cart line, left out of the items' total", async () => {
+    const { deliveryLine, isDeliveryLine, itemsTotal } = await import("@/lib/ordering/delivery");
+    const { totalOf } = await import("@/lib/mandates/cart");
+    const fee = deliveryLine("11111111-1111-4111-8111-111111111111", 250);
+    expect(fee).toEqual({ product_id: "gid://agentme/Delivery/11111111-1111-4111-8111-111111111111", variant_id: "gid://agentme/Delivery/11111111-1111-4111-8111-111111111111/fee", title: "Delivery", quantity: 1, unit_amount: 250 });
+    const lines = [{ product_id: "p1", variant_id: "gid://agentme/ProductVariant/x", title: "Margherita", quantity: 2, unit_amount: 850 }, fee];
+    expect(isDeliveryLine(fee)).toBe(true);
+    expect(itemsTotal(lines)).toBe(1700);
+    expect(totalOf(lines)).toBe(1950);
+  });
+
+  it("delivery times have their own hours and notice, in delivery words", () => {
+    const now = new Date("2026-12-04T18:50:00Z");
+    const s = { hours: { fri: [["18:00", "22:00"]] as [string, string][] }, notice_minutes: 45, timezone: "Europe/London" };
+    const at = (local: string) => zonedToUtc(local, "Europe/London")!;
+    expect(pickupProblem(at("2026-12-04T19:20"), s, now, "delivery")).toBe("They need 45 minutes' notice: the earliest delivery is 19:35.");
+    expect(pickupProblem(at("2026-12-05T19:20"), s, now, "delivery")).toBe("They don't deliver on Saturday (delivery days: Friday).");
+    expect(pickupProblem(at("2026-12-04T22:30"), s, now, "delivery")).toBe("Delivery on Friday is 18:00–22:00.");
+    expect(pickupProblem(at("2026-12-04T20:00"), s, now, "delivery")).toBeNull();
+  });
+
+  it("the test stand-in hears pickup or delivery (the latest said wins)", () => {
+    expect(mockOrderParse("deliver 2 margherita 12-inch at 19:00", MENU, "2026-12-04").fulfilment).toBe("delivery");
+    expect(mockOrderParse("I'd like a tiramisu for delivery\nactually I'll pick it up", MENU, "2026-12-04").fulfilment).toBe("pickup");
+    expect(mockOrderParse("I'd like a tiramisu", MENU, "2026-12-04").fulfilment).toBe("");
+  });
+
+  it("a delivery approval asks for shipping and a phone; a pickup doesn't", async () => {
+    const { buildCartMandate, mandateProblem } = await import("@/lib/mandates/cart");
+    const base = { orderId: crypto.randomUUID(), merchant: { agent_id: null, handle: "sole", name: "Sole" }, buyer: { agent_id: null }, currency: "GBP", lines: [{ product_id: "p", variant_id: "v", title: "Pizza", quantity: 1, unit_amount: 900 }], expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    const delivery = buildCartMandate({ ...base, fulfilment: { type: "delivery", at: "2026-12-04T19:00:00.000Z", district: "SW1A" }, shared: { name: "Luca", phone: "+44 7700 900123", address: { line1: "1 High St", line2: "", city: "London", postcode: "SW1A 1AA", instructions: "" } } });
+    expect(delivery.contents.payment_request.options).toEqual({ request_payer_name: true, request_payer_email: false, request_payer_phone: true, request_shipping: true });
+    expect(mandateProblem(delivery)).toBeNull();
+    const pickup = buildCartMandate({ ...base, fulfilment: { type: "pickup", at: "2026-12-04T19:00:00.000Z" }, shared: { name: "Luca" } });
+    expect(pickup.contents.payment_request.options).toMatchObject({ request_payer_phone: false, request_shipping: false });
   });
 });

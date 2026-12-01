@@ -20,9 +20,12 @@ export type CartMandateInput = {
   buyer: { agent_id: string | null };
   currency: string;
   lines: CartLine[];
-  fulfilment: { type: "pickup"; at: string } | { type: "test" };
-  /** What the business will receive about the person (pickup: the name). */
-  shared: { name?: string };
+  fulfilment: { type: "pickup"; at: string } | { type: "delivery"; at: string; district: string } | { type: "test" };
+  /**
+   * What the business will receive about the person: the name (pickup); the name, address and a phone
+   * number for this delivery; and whether they agreed to hear about offers (unticked unless they chose it).
+   */
+  shared: { name?: string; phone?: string; address?: { line1: string; line2: string; city: string; postcode: string; instructions: string }; offers?: boolean };
   expiresAt: string;
 };
 
@@ -73,7 +76,7 @@ export function buildCartMandate(input: CartMandateInput): CartMandate {
           display_items: input.lines.map((l) => ({ label: `${l.title}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`, amount: money(l.unit_amount * l.quantity) })),
           total: { label: "Total", amount: money(total) },
         },
-        options: { request_payer_name: Boolean(input.shared.name), request_payer_email: false, request_payer_phone: false, request_shipping: false },
+        options: { request_payer_name: Boolean(input.shared.name), request_payer_email: false, request_payer_phone: Boolean(input.shared.phone), request_shipping: input.fulfilment.type === "delivery" },
       },
       cart_expiry: input.expiresAt,
       merchant_name: input.merchant.name,

@@ -5,6 +5,7 @@ import { isManagedLogin } from "@/lib/identities";
 import { appearanceSummary } from "@/lib/appearance";
 import { currentAppearance } from "@/lib/appearance-server";
 import { platformModerator, platformOperator } from "@/lib/moderation/access";
+import { listAddresses } from "@/lib/ordering/buyer";
 import { passkeysOf } from "@/lib/passkeys/webauthn";
 
 const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts", anyone: "Anyone", nobody: "Nobody" };
@@ -22,6 +23,7 @@ export default async function SettingsPage() {
   const operator = await platformOperator();
   // Passkeys approve orders your agent prepares (personal accounts).
   const passkeys = personal && !agent.guest ? (await passkeysOf(user.id)).length : 0;
+  const addresses = personal && !agent.guest ? (await listAddresses(user.id)).length : 0;
 
   const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
@@ -48,7 +50,7 @@ export default async function SettingsPage() {
         }]
       : []),
     ...(personal && !agent.guest
-      ? [{ href: "/settings/passkeys", icon: "🔑", title: "Passkeys", summary: passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"} · approve orders with Face ID, a fingerprint or your PIN` : "Set one up to approve orders your agent prepares", testId: "passkeys-link" }]
+      ? [{ href: "/settings/passkeys", icon: "🔑", title: "Passkeys", summary: passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"} · approve orders with Face ID, a fingerprint or your PIN` : "Set one up to approve orders your agent prepares", testId: "passkeys-link" }, { href: "/settings/addresses", icon: "📍", title: "My addresses", summary: addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"} · private; shared only inside a delivery order you approve` : "Add one to have orders delivered", testId: "addresses-link" }]
       : []),
     {
       href: "/settings/personalise",

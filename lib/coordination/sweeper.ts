@@ -11,7 +11,7 @@ import { pruneAnswerLog } from "@/lib/business/answer-log";
 import { pruneChatAttachments } from "@/lib/chat/files";
 import { nudgeInactiveModerators, sendDigests } from "@/lib/social/digest";
 import { expireGroupInvites } from "@/lib/social/groups";
-import { expireUnaccepted, retryRefunds } from "@/lib/orders/lifecycle";
+import { expireUnaccepted, removeOldDeliveryDetails, retryRefunds } from "@/lib/orders/lifecycle";
 
 const SWEEP_EVERY_MS = 30_000;
 const PRUNE_EVERY_MS = 15 * 60_000;
@@ -45,6 +45,7 @@ const MAINTENANCE: readonly (readonly [string, () => Promise<unknown>])[] = [
   ["quiet moderators", () => nudgeInactiveModerators()],
   // Orders: refunds that didn't go through the first time.
   ["order refunds", () => retryRefunds()],
+  ["delivery details after 90 days", () => removeOldDeliveryDetails()],
 ];
 
 export function startSweeper() {
