@@ -2,7 +2,7 @@
  * Pickup times, in the business's own time zone: what "7pm on Friday" is as an instant, and whether
  * it's within its pickup hours and gives it enough notice. Pure; unit-tested.
  */
-import { DAYS, type Day, type Hours } from "./catalog";
+import { DAYS, type Day, type Hours, type OrderingSettings } from "./catalog";
 
 const parts = (date: Date, timeZone: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short" }).formatToParts(date).map((x) => [x.type, x.value]));
@@ -32,20 +32,24 @@ const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wed
 const windowsText = (w: [string, string][]) => w.map(([a, b]) => `${a}–${b}`).join(" and ");
 const MAX_AHEAD_MS = 7 * 86_400_000;
 
-/** Why this pickup time doesn't work (or null when it does). */
-export function pickupProblem(at: Date, s: { hours: Hours; notice_minutes: number; timezone: string }, now: Date): string | null {
+/** Why this pickup (or delivery) time doesn't work, or null when it does. */
+export function pickupProblem(at: Date, s: { hours: Hours; notice_minutes: number; timezone: string }, now: Date, way: "pickup" | "delivery" = "pickup"): string | null {
   const earliest = new Date(now.getTime() + s.notice_minutes * 60_000);
-  if (at.getTime() < earliest.getTime()) return `They need ${s.notice_minutes} minutes' notice: the earliest pickup is ${parts(earliest, s.timezone).hm}.`;
+  if (at.getTime() < earliest.getTime()) return `They need ${s.notice_minutes} minutes' notice: the earliest ${way} is ${parts(earliest, s.timezone).hm}.`;
   if (at.getTime() > now.getTime() + MAX_AHEAD_MS) return "You can order up to 7 days ahead.";
   const local = parts(at, s.timezone);
   const windows = s.hours[local.day] ?? [];
   if (!windows.length) {
     const open = DAYS.filter((d) => s.hours[d]?.length).map((d) => DAY_NAME[d]);
-    return `They don't do pickups on ${DAY_NAME[local.day]}${open.length ? ` (pickup days: ${open.join(", ")})` : ""}.`;
+    return `They don't ${way === "pickup" ? "do pickups" : "deliver"} on ${DAY_NAME[local.day]}${open.length ? ` (${way} days: ${open.join(", ")})` : ""}.`;
   }
-  if (!windows.some(([from, to]) => local.hm >= from && local.hm <= to)) return `Pickup on ${DAY_NAME[local.day]} is ${windowsText(windows)}.`;
+  if (!windows.some(([from, to]) => local.hm >= from && local.hm <= to)) return `${way === "pickup" ? "Pickup" : "Delivery"} on ${DAY_NAME[local.day]} is ${windowsText(windows)}.`;
   return null;
 }
+
+/** The hours and notice that apply to this way of getting an order. */
+export const timesFor = (s: OrderingSettings, way: "pickup" | "delivery") =>
+  way === "pickup" ? { hours: s.hours, notice_minutes: s.notice_minutes, timezone: s.timezone } : { hours: s.delivery_hours, notice_minutes: s.delivery_notice_minutes, timezone: s.timezone };
 
 /** "Fri 4 Dec, 19:00" in the business's zone. */
 export const pickupLabel = (at: Date, timeZone: string) => new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at).replace(" at", ",");

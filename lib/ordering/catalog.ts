@@ -19,18 +19,40 @@ export type Hours = z.infer<typeof HoursSchema>;
 export type OrderingSettings = {
   enabled: boolean; pickup: boolean; notice_minutes: number; min_order: number; max_order: number;
   currency: string; timezone: string; hours: Hours; contacts_only: boolean;
+  /** Delivery by the business's own staff, to these postcode districts (money in minor units). */
+  delivery: boolean; delivery_areas: string[]; delivery_fee: number; delivery_min_order: number; delivery_notice_minutes: number; delivery_hours: Hours;
 };
-export const DEFAULT_ORDERING: OrderingSettings = { enabled: false, pickup: true, notice_minutes: 20, min_order: 0, max_order: 10000, currency: "GBP", timezone: "Europe/London", hours: {}, contacts_only: false };
+export const DEFAULT_ORDERING: OrderingSettings = {
+  enabled: false, pickup: true, notice_minutes: 20, min_order: 0, max_order: 10000, currency: "GBP", timezone: "Europe/London", hours: {}, contacts_only: false,
+  delivery: false, delivery_areas: [], delivery_fee: 0, delivery_min_order: 0, delivery_notice_minutes: 45, delivery_hours: {},
+};
+
+/** A UK postcode district ("SW1A", "E1", "M60"): the first half of a postcode. */
+export const DISTRICT = /^[A-Z]{1,2}\d[A-Z\d]?$/;
+/** "sw1a, SW1V e1" → ["SW1A", "SW1V", "E1"], and what isn't a district. */
+export function parseAreas(text: string): { areas: string[]; invalid: string[] } {
+  const words = text.toUpperCase().split(/[\s,;]+/).map((w) => w.trim()).filter(Boolean);
+  return { areas: [...new Set(words.filter((w) => DISTRICT.test(w)))], invalid: words.filter((w) => !DISTRICT.test(w)) };
+}
 
 /** What the business's form sends (money in pounds, as typed). */
 export const OrderingInput = z.object({
   enabled: z.boolean(),
+  pickup: z.boolean(),
   notice_minutes: z.number().int().min(5).max(240),
   min_order: z.number().min(0).max(10000),
   max_order: z.number().min(1).max(10000),
   hours: HoursSchema,
   contacts_only: z.boolean(),
-}).refine((s) => s.min_order <= s.max_order, { message: "The minimum order can't be more than the most an order can be." });
+  delivery: z.boolean(),
+  delivery_areas: z.array(z.string().regex(DISTRICT, "Use postcode districts, like SW1A or E1.")).max(200),
+  delivery_fee: z.number().min(0).max(1000),
+  delivery_min_order: z.number().min(0).max(10000),
+  delivery_notice_minutes: z.number().int().min(10).max(240),
+  delivery_hours: HoursSchema,
+})
+  .refine((s) => s.min_order <= s.max_order, { message: "The minimum order can't be more than the most an order can be." })
+  .refine((s) => s.pickup || s.delivery, { message: "Offer pickup, delivery or both." });
 
 /** Digits after the point in a currency (2 for GBP, 0 for JPY). */
 export const exponent = (currency: string) => {

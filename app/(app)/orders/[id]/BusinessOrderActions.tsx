@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { businessOrderAction } from "../actions";
 
-/** The business's buttons for one order: Accept or Decline (refunded), then Ready, then Collected. */
-export function BusinessOrderActions({ orderId, status }: { orderId: string; status: string }) {
+/** The business's buttons for one order: Accept or Decline (refunded), then Ready (Out for delivery), then Collected (Delivered). */
+export function BusinessOrderActions({ orderId, status, delivery = false }: { orderId: string; status: string; delivery?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +35,8 @@ export function BusinessOrderActions({ orderId, status }: { orderId: string; sta
           </div>
         </div>
       )}
-      {status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => act("ready")}>Ready to collect</button>}
-      {(status === "accepted" || status === "ready") && <button type="button" className="btn-ghost" disabled={pending} onClick={() => act("collected")}>Collected</button>}
+      {status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => act("ready")}>{delivery ? "Out for delivery" : "Ready to collect"}</button>}
+      {(status === "accepted" || status === "ready") && <button type="button" className="btn-ghost" disabled={pending} onClick={() => act("collected")}>{delivery ? "Delivered" : "Collected"}</button>}
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
     </div>
   );

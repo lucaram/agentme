@@ -48,7 +48,7 @@ describe.skipIf(!dbUp)("ordering catalogue (live)", () => {
     expect((await r.profile(new Request("http://localhost/x"), ctx() as never)).status).toBe(404);
     expect((await card()).capabilities.extensions ?? []).toEqual([]);
     const actions = await import("@/app/(app)/business/ordering-actions");
-    const settings = { enabled: true, notice_minutes: 20, min_order: 0, max_order: 100, hours: {}, contacts_only: false };
+    const settings = { enabled: true, pickup: true, notice_minutes: 20, min_order: 0, max_order: 100, hours: {}, contacts_only: false, delivery: false, delivery_areas: [], delivery_fee: 0, delivery_min_order: 0, delivery_notice_minutes: 45, delivery_hours: {} };
     expect(await actions.saveOrderingAction(settings)).toEqual({ error: "Choose at least one item customers can order first." });
     expect(await actions.setOrderableAction([groups.pizza, groups.hire, groups.cake], true)).toEqual({ skipped: 1 }); // "from £150" can't be ordered
     expect(await actions.saveOrderingAction(settings)).toEqual({ error: "Add your pickup hours first." });

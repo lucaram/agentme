@@ -55,7 +55,7 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
     q.sender_agent_id ? `@${byId.get(q.sender_agent_id)?.handle ?? "an"}'s agent` : q.sender_user_id === user.id ? "You" : byOwner.get(q.sender_user_id ?? "")?.display_name ?? "Someone").author;
   return <>
         {(messages ?? []).map((m) => {
-          const meta = m.metadata as { kind?: string; task_id?: string; proposal_id?: string; step_id?: string; draft?: string; sent?: boolean; decided?: string; flags?: string[]; auto_hidden?: boolean; appeal?: string; business_id?: string; handle?: string; handoff_offer?: boolean; handoff_sent?: boolean; asked_by?: string; booking_ways?: unknown; booking_business_id?: string; update?: { category?: string; action?: "add" | "replace" | "remove" }; shared?: boolean; forwarded?: Forwarded; sources?: { url?: string; title?: string }[]; order_id?: string };
+          const meta = m.metadata as { kind?: string; task_id?: string; proposal_id?: string; step_id?: string; draft?: string; sent?: boolean; decided?: string; flags?: string[]; auto_hidden?: boolean; appeal?: string; business_id?: string; handle?: string; handoff_offer?: boolean; handoff_sent?: boolean; asked_by?: string; booking_ways?: unknown; booking_business_id?: string; update?: { category?: string; action?: "add" | "replace" | "remove" }; shared?: boolean; forwarded?: Forwarded; sources?: { url?: string; title?: string }[]; order_id?: string; link?: string };
           // Where a looked-up answer came from: links to the pages themselves (web addresses only).
           const sources = (Array.isArray(meta.sources) ? meta.sources : []).filter((s) => typeof s?.url === "string" && /^https?:\/\//i.test(s.url)).slice(0, 3);
           const isPrivate = Boolean(m.visible_to);
@@ -201,6 +201,7 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
                 />
               )}
               {meta.kind === "order_update" && isMyAgent && meta.order_id && <p className="mt-1 text-xs"><Link href={`/orders/${meta.order_id}`} className="text-accent underline" data-testid="order-update-link">View order</Link></p>}
+              {meta.kind === "order_ask" && isMyAgent && (meta.link === "/settings/addresses" || meta.link === "/settings/privacy") && <p className="mt-1 text-xs"><Link href={meta.link} className="text-accent underline" data-testid="order-ask-link">{meta.link === "/settings/addresses" ? "My addresses" : "Verify your phone"}</Link></p>}
               {meta.kind === "order_draft" && isMyAgent && !m.removed_at && <OrderDraftCard messageId={m.id} draft={m.metadata as unknown as OrderDraft} />}
               {meta.kind === "profile_update" && isMyAgent && <ProfileUpdate messageId={m.id} update={meta.update} shared={meta.shared} decided={meta.decided} />}
               {meta.kind === "business_suggestion" && isMyAgent && <BusinessSuggestion messageId={m.id} handle={meta.handle ?? ""} decided={meta.decided} />}

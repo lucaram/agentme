@@ -8,6 +8,8 @@ import { LocalTime } from "@/components/LocalTime";
 import { CancelOrder } from "./CancelOrder";
 import { BusinessOrderActions } from "./BusinessOrderActions";
 import { AutoRefresh } from "./AutoRefresh";
+import { adminClient } from "@/lib/supabase/admin";
+import { addressLine } from "@/lib/ordering/delivery";
 
 const STATUS: Record<string, { icon: string; text: string }> = {
   awaiting_payment: { icon: "💳", text: "Waiting for payment" },
@@ -20,6 +22,13 @@ const STATUS: Record<string, { icon: string; text: string }> = {
   expired: { icon: "↩️", text: "The business didn't answer in time · refunded" },
 };
 
+/** A delivery's last two steps, in delivery words. */
+const DELIVERY_STATUS: Record<string, { icon: string; text: string }> = {
+  accepted: { icon: "👍", text: "Accepted · being prepared for delivery" },
+  ready: { icon: "🛵", text: "Out for delivery" },
+  collected: { icon: "🏠", text: "Delivered" },
+};
+
 /** One order, for the person who placed it (or the business it's for). */
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
@@ -30,21 +39,42 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   if (!order || (order.buyer_user_id !== user.id && order.business_agent_id !== agent.id)) notFound();
   const business = await getAgentById(order.business_agent_id);
   const money = (minor: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: order.currency }).format(fromMinor(minor, order.currency));
-  const status = STATUS[order.status] ?? { icon: "•", text: order.status };
+  const delivery = order.fulfilment.type === "delivery";
+  const status = (delivery ? DELIVERY_STATUS[order.status] : undefined) ?? STATUS[order.status] ?? { icon: "•", text: order.status };
   const refunded = order.refunded_at ? ` · ${money(order.total_amount)} refunded` : order.payment_intent_id && ["declined", "cancelled", "expired"].includes(order.status) ? " · refund on its way" : "";
   const forBusiness = order.business_agent_id === agent.id;
+  // Offers: only while the customer's consent stands (they can withdraw it any time).
+  const offers = forBusiness && order.buyer_user_id
+    ? Boolean((await adminClient().from("marketing_consents").select("user_id").eq("user_id", order.buyer_user_id).eq("business_agent_id", order.business_agent_id).maybeSingle()).data)
+    : false;
   const moving = ["awaiting_payment", "paid", "accepted", "ready"].includes(order.status);
   return (
     <div className="space-y-4" data-testid="order">
       {moving && <AutoRefresh />}
       <div>
         <h1 className="text-lg font-semibold">{forBusiness ? `Order${order.shared.name ? ` for ${order.shared.name}` : ""}` : `Order from ${business?.display_name ?? "a business"}`}</h1>
-        <p className="text-sm text-muted">Placed <LocalTime iso={order.created_at} />{order.fulfilment.type === "pickup" && order.fulfilment.at ? <> · pickup <LocalTime iso={order.fulfilment.at} /></> : null}</p>
+        <p className="text-sm text-muted">Placed <LocalTime iso={order.created_at} />{order.fulfilment.at ? <> · {delivery ? "delivery" : "pickup"} <LocalTime iso={order.fulfilment.at} /></> : null}</p>
       </div>
       {paid && order.status === "awaiting_payment" && <p className="card text-sm" role="status">Payment received by Stripe: confirming it…</p>}
       <p className="card flex items-center gap-2 text-sm" data-testid="order-status"><span aria-hidden>{status.icon}</span>{status.text}{refunded}</p>
       {forBusiness && order.status === "paid" && order.accept_by && <p className="text-sm">Accept by <b><LocalTime iso={order.accept_by} /></b>, or the customer is refunded automatically.</p>}
-      {forBusiness && <BusinessOrderActions orderId={order.id} status={order.status} />}
+      {forBusiness && <BusinessOrderActions orderId={order.id} status={order.status} delivery={delivery} />}
+      {delivery && (
+        <div className="card space-y-1 text-sm" data-testid="order-delivery">
+          <p className="font-medium">🛵 Delivery{order.fulfilment.district ? ` · ${order.fulfilment.district}` : ""}</p>
+          {order.shared.address ? (
+            <>
+              <p>{order.shared.name ? `${order.shared.name}, ` : ""}{addressLine(order.shared.address)}</p>
+              {order.shared.phone && <p>📞 <a href={`tel:${order.shared.phone.replace(/[^d+]/g, "")}`} className="underline">{order.shared.phone}</a></p>}
+              {order.shared.address.instructions && <p className="text-muted">“{order.shared.address.instructions}”</p>}
+              <p className="text-xs text-muted">{forBusiness ? "For this order only: removed 90 days after it was placed." : "Shared with the business for this order only: removed after 90 days."}</p>
+            </>
+          ) : (
+            <p className="text-muted">The address and phone number were removed 90 days after the order.</p>
+          )}
+        </div>
+      )}
+      {forBusiness && offers && <p className="text-sm" data-testid="order-offers-consent">✓ {order.shared.name ?? "The customer"} is happy to hear about your offers.</p>}
       <ul className="card divide-y divide-border p-0">
         {order.lines.map((l) => (
           <li key={l.variant_id} className="flex justify-between gap-3 px-3 py-2 text-sm"><span>{l.title}{l.quantity > 1 ? ` × ${l.quantity}` : ""}</span><span>{money(l.unit_amount * l.quantity)}</span></li>

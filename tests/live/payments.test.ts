@@ -64,7 +64,10 @@ describe.skipIf(!dbUp)("payments on the business's own Stripe account (live)", (
     ]).select("id, variant, item");
     if (error) throw error;
     variants = { pizza12: rows!.find((r) => r.variant === "12-inch")!.id, cake: rows!.find((r) => r.item === "Tiramisù")!.id };
-    await f.db.from("business_ordering").upsert({ agent_id: biz, enabled: true, hours: { fri: [["12:00", "22:00"]] } });
+    const allDay = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["00:00", "23:59"]]]));
+    await f.db.from("business_ordering").upsert({ agent_id: biz, enabled: true, hours: allDay });
+    // Orders come only from verified accounts.
+    await f.db.from("agent_identifiers").insert({ agent_id: f.luca.agent.id, kind: "phone", hash: crypto.randomUUID(), hint: "+44 •••• 0123" });
 
     // The buyer's passkey.
     const { relyingParty, registrationOptions, registerPasskey } = await import("@/lib/passkeys/webauthn");

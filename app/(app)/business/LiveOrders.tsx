@@ -5,6 +5,8 @@ import { fromMinor } from "@/lib/ordering/catalog";
 
 const LABEL: Record<string, string> = { paid: "⏳ To accept", accepted: "👍 Accepted", ready: "✅ Ready", collected: "🛍️ Collected", declined: "↩️ Declined", cancelled: "✖️ Cancelled", expired: "↩️ Not answered" };
 
+const DELIVERY_LABEL: Record<string, string> = { ready: "🛵 Out", collected: "🏠 Delivered" };
+
 /** Orders that need the business now (paid, accepted, ready), then the latest few that are done. */
 export async function LiveOrders({ agentId }: { agentId: string }) {
   const db = adminClient();
@@ -20,12 +22,13 @@ export async function LiveOrders({ agentId }: { agentId: string }) {
       <ul className="divide-y divide-border rounded-xl border border-border">
         {rows.map((o) => {
           const who = (o.shared as { name?: string })?.name;
-          const at = (o.fulfilment as { at?: string })?.at;
+          const { at, type, district } = (o.fulfilment ?? {}) as { at?: string; type?: string; district?: string };
+          const delivery = type === "delivery";
           return (
             <li key={o.id}>
               <Link href={`/orders/${o.id}`} className="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-accent-soft" data-testid="live-order">
-                <span className="w-28 shrink-0 text-xs">{LABEL[o.status] ?? o.status}</span>
-                <span className="min-w-0 flex-1 truncate">{who ?? "Customer"}{at ? <> · pickup <LocalTime iso={at} /></> : null}</span>
+                <span className="w-28 shrink-0 text-xs">{(delivery && DELIVERY_LABEL[o.status]) || LABEL[o.status] || o.status}</span>
+                <span className="min-w-0 flex-1 truncate">{who ?? "Customer"}{at ? <> · {delivery ? `🛵 ${district ?? "delivery"}` : "pickup"} <LocalTime iso={at} /></> : null}</span>
                 <span className="shrink-0">{new Intl.NumberFormat("en-GB", { style: "currency", currency: o.currency }).format(fromMinor(o.total_amount, o.currency))}</span>
               </Link>
             </li>

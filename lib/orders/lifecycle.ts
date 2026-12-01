@@ -8,6 +8,9 @@ import { checkMandate, spendMandate } from "@/lib/mandates/store";
 import type { CartLine } from "@/lib/mandates/cart";
 import { businessStripe, createCheckout, expireCheckout, refundPayment } from "@/lib/payments/stripe";
 import { announce } from "./notify";
+import { hasVerifiedPhone } from "@/lib/ordering/buyer";
+import { districtOf, isDeliveryLine, itemsTotal } from "@/lib/ordering/delivery";
+import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
 
 /**
  * An order's life: approved (a signed mandate, used once) → paid on the business's own Stripe account →
@@ -20,10 +23,12 @@ export const ACCEPT_WITHIN_MS = 15 * 60_000;
 export type OrderStatus = "awaiting_payment" | "paid" | "accepted" | "ready" | "collected" | "declined" | "cancelled" | "expired";
 export type OrderRow = {
   id: string; buyer_user_id: string | null; buyer_agent_id: string | null; business_agent_id: string; mandate_id: string; status: OrderStatus;
-  currency: string; total_amount: number; lines: CartLine[]; fulfilment: { type: string; at?: string }; shared: { name?: string };
+  currency: string; total_amount: number; lines: CartLine[]; fulfilment: { type: string; at?: string; district?: string }; shared: OrderShared; personal_removed_at?: string | null;
   stripe_account_id: string; checkout_session_id: string | null; payment_intent_id: string | null; paid_at: string | null; accept_by: string | null;
   refund_id: string | null; refunded_at: string | null; reason: string | null; created_at: string;
 };
+
+export type OrderShared = { name?: string; phone?: string; address?: { line1: string; line2: string; city: string; postcode: string; instructions: string }; offers?: boolean };
 
 export async function getOrder(id: string): Promise<OrderRow | null> {
   const { data } = await adminClient().from("orders").select("*").eq("id", id).maybeSingle();
@@ -44,6 +49,7 @@ async function move(id: string, from: OrderStatus[], to: OrderStatus, patch: Rec
 export async function placeOrder(opts: { userId: string; buyerAgentId: string; mandateId: string }): Promise<{ orderId: string; paymentUrl: string } | { error: string }> {
   const limit = await hit("ordersPerUser", opts.userId);
   if (!limit.allowed) return { error: `You've placed a lot of orders just now. Try again in ${describeRetry(limit.retryAfterSeconds)}.` };
+  if (!(await hasVerifiedPhone(opts.buyerAgentId))) return { error: "Verify your phone number first (Settings → Privacy): businesses take orders only from verified accounts." };
   const { data: m } = await adminClient().from("mandates").select("merchant_agent_id, user_id").eq("id", opts.mandateId).maybeSingle();
   if (!m || m.user_id !== opts.userId || !m.merchant_agent_id) return { error: "This approval isn't yours." };
   const checked = await checkMandate(opts.mandateId, { buyerAgentId: opts.buyerAgentId, merchantAgentId: m.merchant_agent_id });
@@ -54,14 +60,29 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
   if (catalog.settings.contacts_only && (await getRelationship(opts.buyerAgentId, catalog.agentId)) !== "accepted") return { error: "This business only takes orders from its contacts." };
   const account = await businessStripe(catalog.agentId);
   if (!account?.charges_enabled) return { error: "This business can't take payments right now." };
-  // The approved prices must still be the business's prices.
+  const s = catalog.settings;
+  // How it's fulfilled must be something the business does now: the time, and for a delivery the area and address.
+  const f = mandate.fulfilment;
+  if (f.type !== "pickup" && f.type !== "delivery") return { error: "This order can't be placed." };
+  if (!(f.type === "delivery" ? s.delivery : s.pickup)) return { error: `This business doesn't do ${f.type === "delivery" ? "deliveries" : "pickups"} right now.` };
+  const timeProblem = pickupProblem(new Date(f.at), timesFor(s, f.type), new Date(), f.type);
+  if (timeProblem) return { error: timeProblem };
+  if (f.type === "delivery") {
+    const address = mandate.shared.address;
+    if (!address || !mandate.shared.phone || districtOf(address.postcode) !== f.district || !s.delivery_areas.includes(f.district)) return { error: "This business doesn't deliver to that address." };
+  }
+  // The approved prices must still be the business's prices (and the delivery fee its fee, on deliveries only).
   const variants = new Map(catalog.products.flatMap((p) => p.variants.map((v) => [v.id, v.price] as const)));
-  for (const line of mandate.line_items) {
+  const fees = mandate.line_items.filter(isDeliveryLine);
+  if (fees.length > (f.type === "delivery" ? 1 : 0) || fees.some((l) => l.quantity !== 1 || l.unit_amount !== s.delivery_fee || l.variant_id !== `gid://agentme/Delivery/${catalog.agentId}/fee`)) return { error: "The delivery fee has changed. Please check your order again." };
+  if (f.type === "delivery" && s.delivery_fee > 0 && !fees.length) return { error: "The delivery fee has changed. Please check your order again." };
+  for (const line of mandate.line_items.filter((l) => !isDeliveryLine(l))) {
     const price = variants.get(line.variant_id);
     if (!price || price.amount !== line.unit_amount || price.currency !== mandate.currency) return { error: `${line.title} has changed or isn't available. Please check your order again.` };
   }
-  if (mandate.total_amount < catalog.settings.min_order) return { error: "The order is below the business's minimum." };
-  if (mandate.total_amount > catalog.settings.max_order) return { error: "The order is above the most this business accepts." };
+  const items = itemsTotal(mandate.line_items);
+  if (items < s.min_order || (f.type === "delivery" && items < s.delivery_min_order)) return { error: "The order is below the business's minimum." };
+  if (mandate.total_amount > s.max_order) return { error: "The order is above the most this business accepts." };
   // The approval is used now, once: a second attempt with it is refused.
   if (!(await spendMandate(opts.mandateId))) return { error: "This approval was already used." };
 
@@ -109,6 +130,9 @@ export async function markPaid(p: { orderId: string; sessionId: string; account:
     const refunded = await refundAndClose(paid, ["paid"], "cancelled", "The payment didn't match the order.");
     if (refunded) await announce(refunded, "refunded_mismatch");
     return refunded;
+  }
+  if (paid.shared.offers === true && paid.buyer_user_id) {
+    await adminClient().from("marketing_consents").upsert({ user_id: paid.buyer_user_id, business_agent_id: paid.business_agent_id, order_id: paid.id, granted_at: new Date().toISOString() });
   }
   await announce(paid, "paid");
   return paid;
@@ -209,5 +233,25 @@ export async function retryRefunds(): Promise<number> {
   const { data } = await adminClient().from("orders").select("*").in("status", ["declined", "cancelled", "expired"]).not("payment_intent_id", "is", null).is("refunded_at", null).limit(50);
   let n = 0;
   for (const o of (data ?? []) as unknown as OrderRow[]) if (await refundOrder(o)) n++;
+  return n;
+}
+
+/** The 90-day rule: a delivery's address and phone number are removed from the order and its approval. */
+export const KEEP_DELIVERY_DETAILS_MS = 90 * 86_400_000;
+export async function removeOldDeliveryDetails(now = Date.now()): Promise<number> {
+  const db = adminClient();
+  const { data } = await db.from("orders").select("id, mandate_id, shared").eq("fulfilment->>type", "delivery").is("personal_removed_at", null).lt("created_at", new Date(now - KEEP_DELIVERY_DETAILS_MS).toISOString()).limit(200);
+  let n = 0;
+  for (const o of data ?? []) {
+    const { name, offers } = (o.shared ?? {}) as OrderShared;
+    const kept = { ...(name ? { name } : {}), ...(offers ? { offers } : {}) };
+    const { data: done } = await db.from("orders").update({ shared: kept, personal_removed_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString() }).eq("id", o.id).is("personal_removed_at", null).select("id").maybeSingle();
+    if (!done) continue;
+    // The signed approval held the same details: they go too (it was used long ago).
+    const { data: m } = await db.from("mandates").select("contents").eq("id", o.mandate_id).maybeSingle();
+    const contents = m?.contents as { shared?: OrderShared } | null;
+    if (contents?.shared) await db.from("mandates").update({ contents: asJson({ ...contents, shared: kept }) }).eq("id", o.mandate_id);
+    n++;
+  }
   return n;
 }

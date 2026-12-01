@@ -74,6 +74,7 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     const allWeek = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["10:00", "23:00"]]]));
     await f.db.from("business_ordering").upsert({ agent_id: biz, enabled: true, timezone: zone, notice_minutes: 20, hours: allWeek });
     await f.db.from("business_stripe").upsert({ agent_id: biz, stripe_account_id: ACCOUNT, charges_enabled: true, details_submitted: true });
+    await f.db.from("agent_identifiers").insert({ agent_id: f.luca.agent.id, kind: "phone", hash: crypto.randomUUID(), hint: "+44 •••• 0123" });
 
     const { relyingParty, registrationOptions, registerPasskey } = await import("@/lib/passkeys/webauthn");
     const { rpID, origin } = relyingParty();
@@ -121,12 +122,12 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     await say("at 13:30");
     card = await last();
     expect(meta(card)).toMatchObject({
-      kind: "order_draft", status: "draft", currency: "GBP", total: 1700, share_name: "Luca",
+      kind: "order_draft", status: "draft", way: "pickup", delivery_fee: 0, currency: "GBP", total: 1700, share_name: "Luca",
       business: { agent_id: f.business.agent.id, handle: f.business.agent.handle, name: "Trattoria Sole" },
       lines: [{ title: "Margherita (12-inch)", quantity: 2, unit_amount: 850 }],
     });
-    expect(String(meta(card).pickup_label)).toMatch(/, 13:30$/);
-    expect(card.content).toBe(`🛒 Your order from Trattoria Sole: £17.00, pickup ${meta(card).pickup_label}. Approve it with your passkey and pay, and I'll send it to ${at}.`);
+    expect(String(meta(card).at_label)).toMatch(/, 13:30$/);
+    expect(card.content).toBe(`🛒 Your order from Trattoria Sole: £17.00, pickup ${meta(card).at_label}. Approve it with your passkey and pay, and I'll send it to ${at}.`);
     // Nothing reached the business yet.
     expect(asked.texts).toEqual([]);
     expect((await f.db.from("orders").select("id").eq("business_agent_id", f.business.agent.id)).data).toEqual([]);
@@ -155,7 +156,7 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     orderId = placed.orderId;
     expect(checkouts.at(-1)?.get("line_items[0][quantity]")).toBe("2");
     const order = (await f.db.from("orders").select("status, total_amount, shared, fulfilment, stripe_account_id").eq("id", orderId).single()).data!;
-    expect(order).toMatchObject({ status: "awaiting_payment", total_amount: 1700, shared: { name: "Luca" }, stripe_account_id: ACCOUNT, fulfilment: { type: "pickup", at: meta(card).pickup_at } });
+    expect(order).toMatchObject({ status: "awaiting_payment", total_amount: 1700, shared: { name: "Luca" }, stripe_account_id: ACCOUNT, fulfilment: { type: "pickup", at: meta(card).at } });
     const updated = (await f.db.from("messages").select("metadata").eq("id", card.id).single()).data!;
     expect(updated.metadata).toMatchObject({ status: "placed", order_id: orderId });
     // The same card can't be paid twice.
