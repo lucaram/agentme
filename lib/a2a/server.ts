@@ -21,6 +21,8 @@ import {
   type RequestContext,
 } from "@a2a-js/sdk/server";
 import { env } from "@/lib/env";
+import { orderingOf, ucpProfileUrl } from "@/lib/ordering/store";
+import { ucpAgentExtension } from "@/lib/ordering/catalog";
 import { adminClient } from "@/lib/supabase/admin";
 import { getAgentByHandle, getAgentById, getFacts, getRelationship, getTips, type AgentRow } from "@/lib/data/agents";
 import { respondAsAgent, type AgentResponse } from "@/lib/agents/respond";
@@ -295,7 +297,10 @@ async function recordExchange(
 export async function agentCardResponse(handle: string): Promise<Response> {
   const agent = await getAgentByHandle(handle);
   if (!agent) return Response.json({ error: "Agent not found" }, { status: 404 });
-  return Response.json(AgentCard.toJSON(buildAgentCard(agent, env.appUrl)), {
+  // A business that takes orders declares the Universal Commerce Protocol, with its UCP profile.
+  const ordering = agent.type === "business" ? await orderingOf(agent.id) : null;
+  const extensions = ordering?.enabled ? [ucpAgentExtension(ucpProfileUrl(agent.handle))] : [];
+  return Response.json(AgentCard.toJSON(buildAgentCard(agent, env.appUrl, extensions)), {
     headers: { "Cache-Control": "public, max-age=60" },
   });
 }

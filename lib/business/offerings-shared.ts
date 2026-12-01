@@ -74,6 +74,7 @@ export type PriceRow = {
   price_type: string; price: number | null; currency: string; duration_minutes: number | null; needs_booking: boolean;
   source_url: string | null; source_label: string | null; visibility: string; found_price: number | null; found_item: string | null;
   corrected: boolean; added: boolean; hidden: boolean; read_at: string | null;
+  /** Customers can order it through their agent (Orders). */ orderable?: boolean;
 };
 export type FacilityRow = { key: string; label: string | null; status: string; evidence: string | null; source_url: string | null; source_label: string | null; visibility: string; confirmed: boolean; hidden: boolean; updated_at: string };
 

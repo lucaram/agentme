@@ -1,0 +1,150 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { DAYS, type Day, type Hours } from "@/lib/ordering/catalog";
+import { saveOrderingAction, setOrderableAction } from "./ordering-actions";
+
+export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
+type Settings = { enabled: boolean; notice_minutes: number; min_order: number; max_order: number; hours: Hours; contacts_only: boolean; currency: string };
+
+const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+const NOTICE = [10, 15, 20, 30, 45, 60, 90, 120];
+
+/** "Orders": what customers' agents can order, when it can be picked up, and the limits. */
+export function OrderingEditor({ settings, items }: { settings: Settings; items: OrderingItem[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [form, setForm] = useState(settings);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [query, setQuery] = useState("");
+  const symbol = settings.currency === "GBP" ? "£" : settings.currency === "EUR" ? "€" : settings.currency === "USD" ? "$" : `${settings.currency} `;
+
+  const run = (fn: () => Promise<{ error?: string; skipped?: number }>, ok: (r: { skipped?: number }) => string, failed?: () => void) =>
+    start(async () => {
+      const r = await fn();
+      setMessage(r.error ? { ok: false, text: r.error } : { ok: true, text: ok(r) });
+      if (r.error) failed?.();
+      else router.refresh();
+    });
+  // A refused save ("choose at least one item first") leaves the switch as it was saved.
+  const save = (enabled = form.enabled) =>
+    run(() => saveOrderingAction({ ...form, enabled }), () => (enabled ? "Saved. Your agent takes orders for these items." : "Saved."), () => setForm((f) => ({ ...f, enabled: settings.enabled })));
+
+  const setDay = (day: Day, windows: [string, string][]) => setForm((f) => ({ ...f, hours: { ...f.hours, [day]: windows } }));
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((i) => !q || `${i.name} ${i.category ?? ""}`.toLowerCase().includes(q));
+  }, [items, query]);
+  const byCategory = useMemo(() => {
+    const groups = new Map<string, OrderingItem[]>();
+    for (const i of shown) groups.set(i.category ?? "Other", [...(groups.get(i.category ?? "Other") ?? []), i]);
+    return [...groups];
+  }, [shown]);
+  const chosen = items.filter((i) => i.orderable).length;
+  const canChoose = shown.filter((i) => !i.reason && !i.orderable).map((i) => i.group_id);
+
+  return (
+    <div className="space-y-5" data-testid="ordering">
+      <label className="flex items-start gap-3 rounded-xl border border-border p-3">
+        <input type="checkbox" className="mt-1" checked={form.enabled} disabled={pending} data-testid="ordering-enabled"
+          onChange={(e) => { const enabled = e.target.checked; setForm((f) => ({ ...f, enabled })); save(enabled); }} />
+        <span>
+          <span className="block font-medium">Take orders through your agent</span>
+          <span className="block text-xs text-muted">Customers&apos; agents can see what you sell and order it for pickup. Every order is paid when it&apos;s placed: payments and ordering arrive in the next updates.</span>
+        </span>
+      </label>
+
+      <section className="space-y-2" aria-label="What customers can order">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-medium">What customers can order</h3>
+          <span className="text-xs text-muted">{chosen} of {items.length} chosen</span>
+          {items.length > 8 && <input className="input ml-auto w-auto min-w-0 flex-1 py-1 text-sm sm:max-w-56" placeholder="Search" aria-label="Search items" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        </div>
+        {!items.length ? (
+          <p className="text-sm text-muted">Add your products and services in Prices first.</p>
+        ) : (
+          <>
+            <div className="flex gap-3 text-xs">
+              <button type="button" className="text-accent hover:underline disabled:opacity-40" disabled={pending || !canChoose.length} onClick={() => run(() => setOrderableAction(canChoose, true), (r) => `Added ${canChoose.length - (r.skipped ?? 0)}.`)}>Choose all{query ? " shown" : ""}</button>
+              <button type="button" className="text-muted hover:underline disabled:opacity-40" disabled={pending || !chosen} onClick={() => run(() => setOrderableAction(items.filter((i) => i.orderable).map((i) => i.group_id), false), () => "Cleared.")}>Clear all</button>
+            </div>
+            <ul className="max-h-96 space-y-3 overflow-y-auto rounded-xl border border-border p-3">
+              {byCategory.map(([category, list]) => (
+                <li key={category}>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{category}</p>
+                  <ul className="space-y-1">
+                    {list.map((i) => (
+                      <li key={i.group_id}>
+                        <label className={`flex items-start gap-2 text-sm ${i.reason ? "text-muted" : ""}`} title={i.reason ?? undefined} data-testid="orderable-item">
+                          <input type="checkbox" className="mt-1" checked={i.orderable} disabled={pending || (!!i.reason && !i.orderable)}
+                            onChange={(e) => run(() => setOrderableAction([i.group_id], e.target.checked), () => (e.target.checked ? `${i.name} can be ordered.` : `${i.name} can't be ordered now.`))} />
+                          <span className="min-w-0 flex-1">{i.name} <span className="text-xs text-muted">· {i.price}</span>{i.reason && <span className="block text-xs">{i.reason}</span>}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <section className="space-y-2" aria-label="Pickup hours">
+        <h3 className="font-medium">Pickup hours</h3>
+        <ul className="space-y-1.5">
+          {DAYS.map((day) => {
+            const windows = form.hours[day] ?? [];
+            return (
+              <li key={day} className="flex flex-wrap items-center gap-2 text-sm" data-testid="pickup-day">
+                <span className="w-24 shrink-0">{DAY_NAME[day]}</span>
+                {!windows.length ? (
+                  <button type="button" className="text-xs text-accent hover:underline" onClick={() => setDay(day, [["12:00", "21:00"]])}>Closed · add hours</button>
+                ) : (
+                  <>
+                    {windows.map(([from, to], n) => (
+                      <span key={n} className="flex items-center gap-1">
+                        <input type="time" className="input w-auto py-1 text-sm" aria-label={`${DAY_NAME[day]} from`} value={from} onChange={(e) => setDay(day, windows.map((w, k) => (k === n ? [e.target.value, w[1]] : w)))} />
+                        –
+                        <input type="time" className="input w-auto py-1 text-sm" aria-label={`${DAY_NAME[day]} to`} value={to} onChange={(e) => setDay(day, windows.map((w, k) => (k === n ? [w[0], e.target.value] : w)))} />
+                      </span>
+                    ))}
+                    {windows.length < 2 && <button type="button" className="text-xs text-accent hover:underline" onClick={() => setDay(day, [...windows, ["18:00", "22:00"]])}>+ time</button>}
+                    <button type="button" className="text-xs text-muted hover:underline" onClick={() => setDay(day, [])}>Closed</button>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-3" aria-label="Order limits">
+        <label className="text-sm">
+          <span className="label">Notice needed</span>
+          <select className="input" value={form.notice_minutes} onChange={(e) => setForm((f) => ({ ...f, notice_minutes: Number(e.target.value) }))}>
+            {NOTICE.map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="label">Minimum order ({symbol.trim()})</span>
+          <input type="number" min={0} step="0.5" className="input" value={form.min_order} onChange={(e) => setForm((f) => ({ ...f, min_order: Number(e.target.value) }))} />
+        </label>
+        <label className="text-sm">
+          <span className="label">Most an order can be ({symbol.trim()})</span>
+          <input type="number" min={1} step="1" className="input" value={form.max_order} onChange={(e) => setForm((f) => ({ ...f, max_order: Number(e.target.value) }))} />
+        </label>
+      </section>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={form.contacts_only} onChange={(e) => setForm((f) => ({ ...f, contacts_only: e.target.checked }))} />
+        Only my contacts can order
+      </label>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary" disabled={pending} onClick={() => save()}>{pending ? "Saving…" : "Save"}</button>
+        {message && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
+      </div>
+    </div>
+  );
+}
