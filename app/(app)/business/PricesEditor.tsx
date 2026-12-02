@@ -75,6 +75,11 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   }), undefined, true);
 
   const editing = draft ? items.find((i) => i.group_id === draft.group_id) : undefined;
+  const addButton = (where: "top" | "bottom") => (
+    <button type="button" className="text-sm font-medium text-accent hover:underline" data-testid={`add-${tab}-${where}`} onClick={() => { setError(null); setDraft({ ...newDraft(tab, currency), category: category && category !== NO_CATEGORY ? category : "" }); }}>
+      ＋ Add a {tab}
+    </button>
+  );
   const priced = draft ? draft.price_type !== "free" && draft.price_type !== "on_request" : true;
 
   return (
@@ -90,6 +95,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {addButton("top")}
         {inTab.length > 6 && <input className="input w-auto min-w-0 flex-1 py-1 text-sm" placeholder={`Search ${tab === "product" ? "products" : "services"}`} aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />}
         {(blockedCount > 0 || onlyBlocked) && (
           <button type="button" aria-pressed={onlyBlocked} onClick={() => setOnlyBlocked((v) => !v)} data-testid="filter-blocked"
@@ -160,9 +166,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
         </details>
       ))}
 
-      <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => { setError(null); setDraft({ ...newDraft(tab, currency), category: category && category !== NO_CATEGORY ? category : "" }); }}>
-        ＋ Add a {tab}
-      </button>
+      {addButton("bottom")}
       {message && !draft && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
 
       {draft && (
@@ -260,7 +264,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
               <button type="button" className="btn-ghost" onClick={() => setDraft(null)}>Cancel</button>
               {editing && (
                 <span className="ml-auto flex gap-2">
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => act(() => hideItemAction(editing.group_id, !editing.hidden), undefined, true)}>{editing.hidden ? "Show" : "Hide"}</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => act(() => hideItemAction(editing.group_id, !editing.hidden), undefined, true)}>{editing.hidden ? "Show to agent" : "Hide from agent"}</button>
                   {editing.added && <button type="button" className="btn-ghost text-danger" disabled={pending} onClick={() => act(() => deleteItemAction(editing.group_id), undefined, true)}>Delete</button>}
                 </span>
               )}
