@@ -88,6 +88,7 @@ export async function announce(order: Order, event: OrderEvent) {
       paid: `💳 Paid ${money(order)}. I've sent your order to ${at}: they have 15 minutes to accept it, or you're refunded.`,
       accepted: `👍 ${at} accepted your order. I'll tell you when it's ${delivery ? "on its way" : "ready"}.`,
       ready: delivery ? `🛵 Your order from ${at} is on its way.` : `✅ Your order from ${at} is ready to collect.`,
+      collected: delivery ? `🏠 Your order was delivered. Enjoy!` : `🛍️ Your order was collected. Enjoy!`,
       declined: `↩️ ${at} couldn't take your order${order.reason ? `: "${order.reason}"` : ""}. You've been refunded ${money(order)} in full.`,
       expired: `↩️ ${at} didn't answer in time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
       unpaid: `The payment wasn't finished, so nothing was ordered from ${at}.`,

@@ -232,6 +232,9 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(await orders.businessOrderAction(orderId, "collected")).toEqual({});
     expect((await f.db.from("orders").select("status").eq("id", orderId).single()).data!.status).toBe("collected");
     expect([(await thread(f.luca.agent.owner_id))!.order_state, (await thread(f.business.userId))!.order_state]).toEqual(["order_collected", "order_collected"]);
+    m = await last();
+    expect(meta(m)).toMatchObject({ kind: "order_update", event: "collected" });
+    expect(m.content).toBe("🛍️ Your order was collected. Enjoy!");
   });
 
   it("a pickup time without enough notice is asked again, not drafted", async () => {

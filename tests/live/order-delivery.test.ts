@@ -214,6 +214,7 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
     expect(meta(m)).toMatchObject({ kind: "order_update", event: "ready" });
     expect(m.content).toBe(`🛵 Your order from ${at} is on its way.`);
     expect(await orders.businessOrderAction(orderId, "collected")).toEqual({});
+    expect((await last()).content).toBe("🏠 Your order was delivered. Enjoy!");
   });
 
   it("after 90 days the address and phone are removed from the order and its approval (the name and offers choice stay)", async () => {
