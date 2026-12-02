@@ -85,7 +85,7 @@ export function OrderingEditor({ settings, items, payments, opening }: { setting
   const pickupReady = form.pickup && open(pickupHours);
   const deliveryReady = form.delivery && areas.length > 0 && open(deliveryHours);
   const steps = { payments: payments.ready, menu: menuItems > 0, how: (pickupReady || deliveryReady) && (!form.pickup || pickupReady) && (!form.delivery || deliveryReady) };
-  const missing = [!steps.payments && "connect Stripe", !steps.menu && "choose what can be ordered", !steps.how && "set up pickup or delivery"].filter(Boolean) as string[];
+  const missing = [!steps.payments && "connect Stripe", !steps.menu && "choose what customers can order", !steps.how && "set up pickup or delivery"].filter(Boolean) as string[];
   const ready = !missing.length;
 
   const shown = useMemo(() => {
@@ -124,11 +124,19 @@ export function OrderingEditor({ settings, items, payments, opening }: { setting
         </div>
       </Step>
 
-      <Step n={2} done={steps.menu} title="Menu" summary={form.menu === "all" ? `Everything on your menu with a fixed price · ${orderable} ${orderable === 1 ? "item" : "items"}` : `Only some items · ${chosen} of ${orderable} chosen`}>
+      <Step n={2} done={steps.menu} title="What customers can order" summary={form.menu === "all" ? `Everything with a fixed price · ${orderable} ${orderable === 1 ? "item" : "items"}` : `Only the items you choose · ${chosen} of ${orderable}`}>
         <div className="space-y-2 pl-10 text-sm">
-          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "all"} onChange={() => set("menu", "all")} data-testid="menu-all" /><span>Everything on your menu<span className="block text-xs text-muted">From Prices. New items are included automatically.</span></span></label>
-          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "some"} onChange={() => set("menu", "some")} data-testid="menu-some" /><span>Only some items</span></label>
+          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "all"} onChange={() => set("menu", "all")} data-testid="menu-all" /><span>Everything in your Prices<span className="block text-xs text-muted">Everything with a fixed price. Items you add later are included automatically.</span></span></label>
+          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "some"} onChange={() => set("menu", "some")} data-testid="menu-some" /><span>Only the items I choose</span></label>
           {!items.length && <p className="text-xs text-muted">Add your products and services in <Link href="/business/prices" className="text-accent underline">Prices</Link> first.</p>}
+          {/* Every item that can be ordered is chosen: "everything" does the same, and includes new items too. */}
+          {form.menu === "some" && orderable > 0 && chosen >= orderable && (
+            <p className="rounded-xl bg-accent-soft px-3 py-2 text-xs" data-testid="menu-nudge">
+              You&apos;ve chosen everything that can be ordered.{" "}
+              <button type="button" className="font-medium text-accent underline" onClick={() => set("menu", "all")}>Switch to &ldquo;Everything in your Prices&rdquo;</button>{" "}
+              so new items are included automatically{settings.enabled ? ", then Save changes" : ""}.
+            </p>
+          )}
           {form.menu === "some" && items.length > 0 && (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">

@@ -38,7 +38,7 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     const { data: rows } = await db.from("business_prices").select("*").eq("agent_id", agent.id);
     const items = groupItems((rows ?? []) as PriceRow[]).filter((item) => !orderableReason(item));
     const chosen = new Set(((rows ?? []) as PriceRow[]).filter((r) => r.orderable).map((r) => r.group_id));
-    if (!(s.menu === "all" ? items.length : items.filter((item) => chosen.has(item.group_id)).length)) return { error: s.menu === "all" ? "Nothing on your menu can be ordered yet: give your items a fixed price in Prices first." : "Choose at least one item customers can order first." };
+    if (!(s.menu === "all" ? items.length : items.filter((item) => chosen.has(item.group_id)).length)) return { error: s.menu === "all" ? "Nothing in your Prices can be ordered yet: give items a fixed price first." : "Choose at least one item customers can order first." };
     // Pickup follows the opening hours (About) unless set differently; delivery follows pickup unless set differently.
     const open = (h: typeof s.hours) => Object.values(h).some((windows) => windows?.length);
     const opening = (await orderingOf(agent.id)).opening_hours;
