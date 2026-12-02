@@ -8,7 +8,7 @@ describe("how ready the agent is", () => {
   it("lists what it can answer and what's missing, with where to fix it", () => {
     const items = agentReadiness({ about: "Family-run Italian restaurant in Camden.", opening: TUE_SUN, hoursText: "", address: "", actions: 2, prices: 0 });
     expect(items.filter((i) => i.done).map((i) => i.label)).toEqual(["description", "opening hours", "how to book or contact you"]);
-    expect(items.filter((i) => !i.done).map((i) => [i.todo, i.href])).toEqual([["Add your address", "#business-information"], ["Add your prices", "/business/prices"]]);
+    expect(items.filter((i) => !i.done).map((i) => [i.todo, i.href])).toEqual([["Add your address", "#business-information"], ["Add your prices", "#prices-facilities"]]);
     // Hours written in words but not set day by day: check them.
     expect(agentReadiness({ about: "", opening: null, hoursText: "Tue–Sun 12–23", address: "", actions: 0, prices: 0 }).find((i) => i.key === "hours")!.todo).toBe("Check your opening hours");
   });

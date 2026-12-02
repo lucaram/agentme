@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireBusinessPermission } from "@/lib/business/access";
 import { adminClient } from "@/lib/supabase/admin";
 import { offeringsOf } from "@/lib/business/offerings";
-import { priceSources } from "@/lib/business/offerings-shared";
+import { priceSources, type PriceRow, type SourceRow } from "@/lib/business/offerings-shared";
 
 /** Prices and Facilities pages: owners and managers of a business only (staff see My Business instead). */
 export async function offeringsPage() {
@@ -19,3 +19,6 @@ export async function offeringsPage() {
   const sources = priceSources(rows ?? [], offerings.prices, Date.now(), site?.domain ?? null);
   return { ...offerings, agentId: agent.id, sources };
 }
+
+/** Where the prices come from, as of now (for My Business, which loads its own rows). */
+export const priceSourcesNow = (rows: SourceRow[], prices: PriceRow[], siteLabel: string | null) => priceSources(rows, prices, Date.now(), siteLabel);

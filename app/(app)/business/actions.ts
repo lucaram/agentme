@@ -20,6 +20,8 @@ import { llm } from "@/lib/llm";
 import { wrapUntrusted } from "@/lib/agents/prompts";
 import { BUSINESS_LIMITS } from "@/lib/social/limits";
 import { HoursSchema, type Hours } from "@/lib/ordering/catalog";
+import { orderingOf } from "@/lib/ordering/store";
+import { startOfNextDay } from "@/lib/ordering/pickup";
 import { HoursReadSchema, formatHours, hoursFromRead, readHoursText } from "@/lib/business/opening-hours";
 
 type Out = { error?: string };
@@ -417,5 +419,18 @@ export async function rereadOfferingsAction(): Promise<Out> {
   await markReading(agent.id); // the pages show it straight away
   after(() => withUsageContext({ agentId: agent.id, userId: user.id }, () => readAllOfferings(agent.id, { force: true })));
   revalidatePath("/business", "layout");
+  return {};
+}
+
+/** "Sold out today": not offered for orders until the start of tomorrow (in the business's time zone), or back now. */
+export async function setSoldOutAction(groupId: string, soldOut: boolean): Promise<Out> {
+  const { agent } = await requireBusiness();
+  if (!z.uuid().safeParse(groupId).success) return { error: "Not found." };
+  const { timezone } = await orderingOf(agent.id);
+  const until = soldOut ? startOfNextDay(new Date(), timezone).toISOString() : null;
+  const { data } = await adminClient().from("business_prices").update({ sold_out_until: until }).eq("agent_id", agent.id).eq("group_id", groupId).select("id");
+  if (!data?.length) return { error: "Not found." };
+  revalidatePath("/business");
+  revalidatePath("/business/prices");
   return {};
 }

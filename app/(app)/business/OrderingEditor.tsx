@@ -5,6 +5,8 @@ import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
+import { PauseOrders } from "@/components/business/PauseOrders";
+import { SectionLink } from "@/components/SectionLink";
 import { connectStripeAction, saveOrderingAction, setOrderableAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
@@ -51,7 +53,7 @@ function HoursChoice({ name, same, sameLabel, sameSummary, onSame, hours, onHour
  * 3. How (pickup and delivery, following your opening hours unless you set different ones). "Start
  * taking orders" is ready when all three are; the rest is under More options.
  */
-export function OrderingEditor({ settings, items, payments, opening }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string } }) {
+export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
@@ -112,8 +114,9 @@ export function OrderingEditor({ settings, items, payments, opening }: { setting
     <div className="space-y-4" data-testid="ordering">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-medium">Take orders through your agent</h3>
-        <span className={`rounded-full px-2 py-0.5 text-xs ${settings.enabled ? "bg-accent text-white dark:text-black" : "bg-accent-soft"}`} data-testid="ordering-status">{settings.enabled ? "Taking orders" : `${[steps.payments, steps.menu, steps.how].filter(Boolean).length} of 3 done`}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs ${settings.enabled && !pausedUntil ? "bg-accent text-white dark:text-black" : "bg-accent-soft"}`} data-testid="ordering-status">{settings.enabled ? (pausedUntil ? "Paused" : "Taking orders") : `${[steps.payments, steps.menu, steps.how].filter(Boolean).length} of 3 done`}</span>
       </div>
+      {settings.enabled && <PauseOrders pausedUntil={pausedUntil} />}
       <p className="hint">Customers order and pay through their agent; orders arrive in your My Agent, where you accept them.</p>
 
       <Step n={1} done={steps.payments} title="Payments" summary={!payments.configured ? "Payments aren't available on this AGENTME yet." : payments.ready ? "Stripe connected · customers pay when they order, straight to your Stripe account. AGENTME takes no fee." : payments.connected ? "Stripe needs a few more details before you can take payments." : "Every order is paid when it's placed, straight to your own Stripe account. AGENTME takes no fee."}>
@@ -164,7 +167,7 @@ export function OrderingEditor({ settings, items, payments, opening }: { setting
               </ul>
             </div>
           )}
-          {items.length > orderable && <p className="text-xs text-muted">{items.length - orderable} {items.length - orderable === 1 ? "item can't" : "items can't"} be ordered (no fixed price, or hidden). Fix them in <Link href="/business/prices" className="text-accent underline">Prices</Link>.</p>}
+          {items.length > orderable && <p className="text-xs text-muted">{items.length - orderable} {items.length - orderable === 1 ? "item can't" : "items can't"} be ordered (no fixed price, or hidden). Fix them in <SectionLink id="prices-facilities" className="text-accent underline">Prices</SectionLink>.</p>}
         </div>
       </Step>
 

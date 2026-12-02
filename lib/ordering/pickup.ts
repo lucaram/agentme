@@ -25,6 +25,13 @@ export function zonedToUtc(local: string, timeZone: string): Date | null {
   return check.ymd === m[1] && check.hm === m[2] ? new Date(guess) : null;
 }
 
+/** The start of the business's next day (when "sold out today" and "paused until tomorrow" end). */
+export function startOfNextDay(now: Date, timeZone: string): Date {
+  const [y, m, d] = localToday(now, timeZone).split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return zonedToUtc(`${next}T00:00`, timeZone) ?? new Date(now.getTime() + 86_400_000);
+}
+
 /** "2026-12-04" in the business's zone, for telling the model what today is there. */
 export const localToday = (now: Date, timeZone: string) => parts(now, timeZone).ymd;
 

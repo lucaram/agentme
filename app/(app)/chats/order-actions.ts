@@ -48,6 +48,9 @@ export async function prepareOrderAction(messageId: string, choice: { addressId?
   const catalog = await publicCatalog(draft.business.handle);
   if (!catalog || catalog.agentId !== draft.business.agent_id) return { error: `@${draft.business.handle} isn't taking orders right now.` };
   const s = catalog.settings;
+  if (s.paused_until) return { error: `@${draft.business.handle} has paused new orders for now. Please try again later.` };
+  const soldOut = draft.lines.find((l) => catalog.soldOut.variants.includes(l.variant_id));
+  if (soldOut) return { error: `${soldOut.title} is sold out today. Ask me again for an up-to-date order.` };
   const way = draft.way === "delivery" ? "delivery" : "pickup";
   if (!(way === "delivery" ? s.delivery : s.pickup)) return { error: `@${draft.business.handle} doesn't do ${way === "delivery" ? "deliveries" : "pickups"} right now. Ask me again.` };
   const prices = new Map(catalog.products.flatMap((p) => p.variants.map((v) => [v.id, v.price.amount] as const)));
@@ -122,6 +125,8 @@ export type OrderCard = {
   /** The business, while the order is open (and for 90 days): where to deliver and a number to call. */
   delivery: { district: string | null; address: string | null; phone: string | null; instructions: string | null; removed: boolean } | null;
   offers: boolean;
+  /** For the business: new orders paused until (null when taking them). */
+  paused_until: string | null;
 };
 
 /**
@@ -146,5 +151,6 @@ export async function orderCardAction(orderId: string): Promise<OrderCard | Fail
     paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,
     delivery: delivery ? { district: order.fulfilment.district ?? null, address: a ? addressLine(a) : null, phone: order.shared.phone ?? null, instructions: a?.instructions || null, removed: Boolean(order.personal_removed_at) } : null,
     offers,
+    paused_until: side === "business" ? (await orderingOf(order.business_agent_id)).paused_until : null,
   };
 }

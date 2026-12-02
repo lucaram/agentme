@@ -144,3 +144,13 @@ describe("delivery", () => {
     expect(pickup.contents.payment_request.options).toMatchObject({ request_payer_phone: false, request_shipping: false });
   });
 });
+
+describe("the start of the business's next day", () => {
+  it("is local midnight, daylight saving included", async () => {
+    const { startOfNextDay } = await import("@/lib/ordering/pickup");
+    expect(startOfNextDay(new Date("2026-12-04T22:30:00Z"), "Europe/London").toISOString()).toBe("2026-12-05T00:00:00.000Z");
+    expect(startOfNextDay(new Date("2026-12-04T23:30:00Z"), "Europe/Rome").toISOString()).toBe("2026-12-05T23:00:00.000Z"); // already the 5th in Rome
+    expect(startOfNextDay(new Date("2027-03-27T12:00:00Z"), "Europe/London").toISOString()).toBe("2027-03-28T00:00:00.000Z"); // the clocks go forward at 01:00
+    expect(startOfNextDay(new Date("2027-03-28T12:00:00Z"), "Europe/London").toISOString()).toBe("2027-03-28T23:00:00.000Z"); // BST
+  });
+});
