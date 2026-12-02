@@ -11,7 +11,7 @@ import { MAX_SITE_PAGES } from "@/lib/business/site";
 import { PendingWebsiteRow, WebsiteRow, type WebsiteSummary } from "./WebsiteCard";
 import { startWebsiteAction } from "./website-actions";
 import { Thinking } from "@/components/Thinking";
-import { addSourceAction, removeSourceAction, rereadSourceAction, saveBusinessInfoAction, setSourceVisibilityAction, tryQuestionAction } from "./actions";
+import { addSourceAction, improveAboutAction, removeSourceAction, rereadSourceAction, saveBusinessInfoAction, setSourceVisibilityAction, tryQuestionAction } from "./actions";
 import { AutoGrowTextarea } from "@/components/AutoGrowTextarea";
 import { CountedField } from "@/components/CountedField";
 import { BUSINESS_LIMITS } from "@/lib/social/limits";
@@ -19,6 +19,7 @@ import { BUSINESS_LIMITS } from "@/lib/social/limits";
 /** "About your business" with opening hours and address (public), or "For customers only", in your own words. */
 export function BusinessInfoForm({ about = "", customers = "", mode = "about", details }: { about?: string; customers?: string; mode?: "about" | "customers"; details?: { hours: string; address: string; fromWebsite: boolean; opening: Hours | null; note: string; suggested: Hours | null } }) {
   const [state, action, pending] = useActionState(saveBusinessInfoAction, undefined);
+  const [aboutText, setAboutText] = useState(about);
   return (
     <form action={action} className="space-y-4" aria-label={mode === "about" ? "Business description" : "Customer-only information"}>
       {mode === "about" && <div>
@@ -28,12 +29,14 @@ export function BusinessInfoForm({ about = "", customers = "", mode = "about", d
           max={BUSINESS_LIMITS.about}
           minRows={5}
           maxRows={16}
-          defaultValue={about}
+          value={aboutText}
+          onChange={setAboutText}
           placeholder={"Family-run Italian restaurant in Camden.\nSeasonal dishes, handmade pasta and a warm welcome for friends and families."}
         />
         <p className="hint mt-1">
           Introduce your business to customers: what you offer and what makes it special.
         </p>
+        <ImproveAbout current={aboutText} onUse={setAboutText} />
       </div>}
       {mode === "about" && details && <div id="business-information" className="scroll-mt-40 space-y-3">
         {details.fromWebsite && <p className="hint">Hours and address from your published website are filled in. Save to use your own.</p>}
@@ -57,6 +60,7 @@ export function BusinessInfoForm({ about = "", customers = "", mode = "about", d
           {state.addedLinks ? ` ${state.addedLinks} linked ${state.addedLinks === 1 ? "page was" : "pages were"} added to Website & links with the same visibility.` : ""}
         </p>
       )}
+      {state?.saved && state.notice && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" data-testid="address-notice">{state.notice}</p>}
       <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : mode === "about" ? "Save" : "Save customer information"}</button>
     </form>
   );
@@ -206,6 +210,39 @@ export function SourcesManager({ sources, website }: { sources: Source[]; websit
       )}
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <p className="hint" data-testid="visibility-hint"><b className="font-medium">Public:</b> used when answering anyone. <b className="font-medium">Customers only:</b> used only in one-to-one chats with your contacts. Scanned again daily.</p>
+    </div>
+  );
+}
+
+/**
+ * "Improve this for me": a draft from what your agent already knows about you. Nothing changes until
+ * you choose "Use this" (and then Save).
+ */
+function ImproveAbout({ current, onUse }: { current: string; onUse: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const ask = () => start(async () => {
+    setError(null);
+    const r = await improveAboutAction(current);
+    if (r.error || !r.about) return setError(r.error ?? "Couldn't write a draft just now.");
+    setDraft(r.about);
+  });
+  return (
+    <div className="mt-2 space-y-2" data-testid="improve-about">
+      {!draft && <button type="button" className="text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={pending} onClick={ask}>{pending ? "Writing a draft…" : "✨ Improve this for me"}</button>}
+      {draft && (
+        <div className="space-y-2 rounded-xl border border-agent-border bg-agent p-3 text-sm" role="status">
+          <p className="text-xs text-muted">A draft from what your agent knows about you. Check it: you can edit it after using it.</p>
+          <p className="whitespace-pre-wrap" data-testid="about-draft">{draft}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary px-3 py-1 text-xs" onClick={() => { onUse(draft); setDraft(null); }}>Use this</button>
+            <button type="button" className="btn-ghost px-3 py-1 text-xs" disabled={pending} onClick={ask}>Try another</button>
+            <button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={() => setDraft(null)}>Keep mine</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-xs text-danger" role="alert">{error}</p>}
     </div>
   );
 }

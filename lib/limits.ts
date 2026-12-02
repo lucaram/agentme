@@ -31,6 +31,7 @@ export const LIMITS = {
   stripeLinksPerAgent: { windowSeconds: 600, max: 20 },
   /** Orders a person may place (each opens a payment page). */
   ordersPerUser: { windowSeconds: 3600, max: 20 },
+  aboutDraftsPerUser: { windowSeconds: 3600, max: 10 },
   /** Setting up, removing and testing passkeys. */
   passkeyActionsPerUser: { windowSeconds: 600, max: 30 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */

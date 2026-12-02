@@ -46,3 +46,14 @@ export const deliveryLine = (businessAgentId: string, fee: number): CartLine => 
 export const isDeliveryLine = (l: Pick<CartLine, "variant_id">) => /^gid:\/\/agentme\/Delivery\//.test(l.variant_id);
 /** What the items come to, without the delivery fee (for minimum orders). */
 export const itemsTotal = (lines: CartLine[]) => lines.filter((l) => !isDeliveryLine(l)).reduce((n, l) => n + l.unit_amount * l.quantity, 0);
+
+/**
+ * The postcode inside a written address, tidied ("12 High St, London sw1a1aa" → "…SW1A 1AA"), and the
+ * district it's in. Null postcode when the address has none.
+ */
+export function addressPostcode(address: string): { address: string; postcode: string | null; district: string | null } {
+  const m = address.match(/\b([A-Za-z]{1,2}\d[A-Za-z\d]?)\s*(\d[A-Za-z]{2})\b/);
+  const postcode = m ? normalisePostcode(`${m[1]}${m[2]}`) : null;
+  if (!m || !postcode) return { address, postcode: null, district: null };
+  return { address: address.replace(m[0], postcode), postcode, district: districtOf(postcode) };
+}

@@ -8,6 +8,9 @@ import { groupItems, type PriceRow } from "@/lib/business/offerings-shared";
 import { OrderingInput, orderableReason, toMinor } from "@/lib/ordering/catalog";
 import { businessStripe, onboardingLink, paymentsConfigured } from "@/lib/payments/stripe";
 import { orderingOf } from "@/lib/ordering/store";
+import { addressPostcode } from "@/lib/ordering/delivery";
+import { nearbyDistricts } from "@/lib/ordering/nearby";
+import { publicBusinessDetails } from "@/lib/business/details";
 import { describeRetry, hit } from "@/lib/limits";
 
 type Out = { error?: string };
@@ -101,4 +104,15 @@ export async function connectStripeAction(): Promise<Out & { url?: string }> {
     console.error("stripe onboarding unavailable", error instanceof Error ? error.message : error);
     return { error: "Couldn't reach Stripe just now. Please try again." };
   }
+}
+
+/** "Suggest districts near you" (Delivery): postcode districts around the business's address. */
+export async function suggestDistrictsAction(): Promise<{ districts?: string[]; error?: string }> {
+  const { agent } = await requireBusiness();
+  const { data: site } = await adminClient().from("business_sites").select("live_at, learned, hidden").eq("agent_id", agent.id).maybeSingle();
+  const { address } = publicBusinessDetails(agent.business_info, site ? { ...site, hidden: (site.hidden ?? []) as string[] } : null);
+  const { district } = addressPostcode(address ?? "");
+  if (!district) return { error: "Add your address with its postcode in About first." };
+  const districts = await nearbyDistricts(district);
+  return districts?.length ? { districts } : { error: "Couldn't find districts near you just now. Type them in instead." };
 }

@@ -154,3 +154,12 @@ describe("the start of the business's next day", () => {
     expect(startOfNextDay(new Date("2027-03-28T12:00:00Z"), "Europe/London").toISOString()).toBe("2027-03-28T23:00:00.000Z"); // BST
   });
 });
+
+describe("the postcode in a written address", () => {
+  it("is found, tidied and gives its district", async () => {
+    const { addressPostcode } = await import("@/lib/ordering/delivery");
+    expect(addressPostcode("12 High Street, London sw1a1aa")).toEqual({ address: "12 High Street, London SW1A 1AA", postcode: "SW1A 1AA", district: "SW1A" });
+    expect(addressPostcode("Unit 4, 1 Mill Lane, Manchester M60 1QD, UK")).toEqual({ address: "Unit 4, 1 Mill Lane, Manchester M60 1QD, UK", postcode: "M60 1QD", district: "M60" });
+    expect(addressPostcode("12 High Street, Camden")).toEqual({ address: "12 High Street, Camden", postcode: null, district: null });
+  });
+});

@@ -129,6 +129,11 @@ export class MockProvider implements LLMProvider {
       case "compare_points":
         value = mockComparePoints(String(ctx.text ?? ""));
         break;
+      case "about_draft": {
+        const c = ctx as { name?: string; kinds?: string[]; area?: string };
+        value = { about: `${c.name ?? "We"} serve${c.name ? "s" : ""} ${(c.kinds ?? []).slice(0, 3).join(", ").toLowerCase() || "our customers"}${c.area ? ` in ${c.area}` : ""}. Come and see us, or order through your agent.` };
+        break;
+      }
       case "hours_read": {
         const read = readHoursText(String(ctx.text ?? "")) ?? {};
         value = { days: Object.entries(read).flatMap(([day, windows]) => (windows ?? []).map(([from, to]) => ({ day, from, to }))), note: "" };

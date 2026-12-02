@@ -7,7 +7,7 @@ import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
 import { PauseOrders } from "@/components/business/PauseOrders";
 import { SectionLink } from "@/components/SectionLink";
-import { connectStripeAction, saveOrderingAction, setOrderableAction } from "./ordering-actions";
+import { connectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
 type Settings = {
@@ -189,6 +189,17 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
                   <input className="input" value={form.delivery_areas} onChange={(e) => set("delivery_areas", e.target.value)} placeholder="SW1A, SW1V, SW3" data-testid="delivery-areas" />
                   <span className="hint">The first half of a postcode, separated by commas.</span>
                 </label>
+                <button type="button" className="text-xs font-medium text-accent hover:underline disabled:opacity-50" disabled={pending} data-testid="suggest-districts"
+                  onClick={() => start(async () => {
+                    setMessage(null);
+                    const r = await suggestDistrictsAction();
+                    if (r.error || !r.districts) return setMessage({ ok: false, text: r.error ?? "Couldn't find districts near you just now." });
+                    const merged = [...new Set([...parseAreas(form.delivery_areas).areas, ...r.districts])];
+                    set("delivery_areas", merged.join(", "));
+                    setMessage({ ok: true, text: `Added districts near you: ${r.districts.join(", ")}. Remove any you don't deliver to, then Save.` });
+                  })}>
+                  📍 Suggest districts near you
+                </button>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-sm"><span className="label">Delivery fee ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.delivery_fee} onChange={(e) => set("delivery_fee", Number(e.target.value))} data-testid="delivery-fee" /></label>
                   <label className="text-sm"><span className="label">Minimum for delivery ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.delivery_min_order} onChange={(e) => set("delivery_min_order", Number(e.target.value))} /></label>
