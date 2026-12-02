@@ -17,9 +17,9 @@ export function OrdersDashboard({ stats: s, days }: { stats: OrderStats; days: n
   const barWidth = 640 / s.daily.length;
   const ended = s.collected + s.delivered + s.refunded.count;
   return (
-    <section className="space-y-4 rounded-2xl border border-border p-4" aria-label="Orders" data-testid="orders-dashboard">
+    <section className="space-y-4" aria-label="Orders" data-testid="orders-dashboard">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 className="font-semibold">🛒 Orders</h3><p className="hint">Paid orders received in these {days} days. Amounts include delivery fees.</p></div>
+        <p className="hint">Paid orders received in these {days} days. Amounts include delivery fees.</p>
         <Link href="/chats" className="btn-primary">Handle orders in My Agent</Link>
       </div>
 

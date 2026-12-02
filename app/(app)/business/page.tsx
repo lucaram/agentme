@@ -55,6 +55,7 @@ import { clearSiteChangesAction } from "./website-actions";
 
 import { businessDashboard, dashboardDays } from "@/lib/business/dashboard";
 import { CustomerDashboard } from "./CustomerDashboard";
+import { teamSummary } from "@/components/business/TeamPerformance";
 import { businessOrderStats } from "@/lib/orders/stats-server";
 import { StaffSection } from "@/components/business/StaffSection";
 import { BusinessAnswerSuggestion } from "@/components/business/StaffForms";
@@ -153,6 +154,11 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const gaps = (await openBusinessQuestions(agent.id)).filter((gap) => gap.items.length > 1)
     .map((gap) => ({ key: gap.key, title: gapTitle(gap), questions: gap.items.map((item) => item.question), ids: gap.items.map((item) => item.id) }));
   const waiting = gaps.reduce((n, gap) => n + gap.ids.length, 0);
+  // People & teams: its filters and figures (inside the Customer dashboard for the owner's whole-business view).
+  const teamContent = <>
+    {teamOptions.success && <TeamDashboardFilters key={`${scope}:${personId}:${period}`} owner={ownerView} actorId={user.actorId ?? user.id} scope={scope} person={personId} days={period} teams={teamOptions.data.teams} people={teamOptions.data.people} />}
+    {teamData.success ? <TeamPerformance data={teamData.data} /> : <p role="alert" className="text-sm text-danger">This dashboard view is unavailable. Choose a team or Staff member you can access.</p>}
+  </>;
   // Orders, for the Customer dashboard's period.
   const orders = dashboard ? await businessOrderStats(agent.id, { start: dashboard.start, end: dashboard.end, days: dashboard.days }) : null;
   // How ready the agent is, and where the business's own sources disagree.
@@ -174,11 +180,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
       <div className="space-y-3" data-testid="business-sections">
         <Fold name={SECTIONS} id="customer-dashboard" icon="📊" title="Customer dashboard" testId="fold-activity" summary={dashboard ? `${period} days · ${plural(dashboard.totals.received, "recorded question")} · agent answered ${dashboard.totals.automatic}${orders ? ` · ${plural(orders.received, "order")}` : ""}` : "Team performance and activity"}>
           <span id="customer-inbox" /><span id="customer-activity" />
-          <div className="space-y-5 p-5 sm:p-6">
-            {teamOptions.success && <TeamDashboardFilters key={`${scope}:${personId}:${period}`} owner={ownerView} actorId={user.actorId ?? user.id} scope={scope} person={personId} days={period} teams={teamOptions.data.teams} people={teamOptions.data.people} />}
-            {teamData.success ? <TeamPerformance data={teamData.data} /> : <p role="alert" className="text-sm text-danger">This dashboard view is unavailable. Choose a team or Staff member you can access.</p>}
-          </div>
-          {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} orders={orders} />}
+          {!(ownerView && scope === "all") && <div className="space-y-5 p-5 sm:p-6">{teamContent}</div>}
+          {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} orders={orders} team={{ summary: teamData.success ? teamSummary(teamData.data) : "Unavailable", content: teamContent }} />}
         </Fold>
         <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : readySummary} badge={{ count: changeList.length, tone: "new" }}>
           <AgentReadiness items={readiness} conflicts={conflicts} waiting={waiting} />

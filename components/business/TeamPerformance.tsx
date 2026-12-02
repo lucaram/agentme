@@ -3,6 +3,12 @@ import type { TeamDashboardData } from "@/lib/business/team-types";
 import { LocalTime } from "@/components/LocalTime";
 
 const elapsed = (seconds: number | null) => seconds === null ? "—" : seconds < 60 ? "< 1 min" : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} hr`;
+/** One line for People & teams: "12 replies · 1 awaiting reply · median 4 min". */
+export function teamSummary(data: TeamDashboardData) {
+  const s = data.summary;
+  return [`${s.answered} ${s.answered === 1 ? "reply" : "replies"}`, data.pending ? `${data.pending} awaiting reply` : "", s.medianSeconds !== null ? `median ${elapsed(s.medianSeconds)}` : ""].filter(Boolean).join(" · ");
+}
+
 export function TeamPerformance({ data }: { data: TeamDashboardData }) {
   const summary = data.summary; const max = Math.max(1, ...data.daily.map((day) => day.answered + day.published));
   const href = (days: number) => `/business?days=${days}&scope=${data.scope}${data.person ? `&person=${data.person}` : ""}#customer-dashboard`;

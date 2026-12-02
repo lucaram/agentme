@@ -3,14 +3,15 @@ import type { DashboardData } from "@/lib/business/dashboard";
 import { SectionLink } from "@/components/SectionLink";
 import type { OrderStats } from "@/lib/orders/stats";
 import { OrdersDashboard } from "./OrdersDashboard";
+import { SubFold } from "@/components/SubFold";
 
 const rate = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const colours = { automatic: "#34d399", team: "#60a5fa", pending: "#fbbf24", unanswered: "#fb7185", closed: "#94a3b8", redirected: "#c084fc" };
 const outcomes = [["automatic", "Agent answered"], ["team", "Team answered"], ["pending", "Awaiting team"], ["unanswered", "Missed questions"], ["closed", "Closed questions"], ["redirected", "Redirected"]] as const;
 
-export function CustomerDashboard({ data, approvedAnswers, orders = null }: { data: DashboardData | null; approvedAnswers: number; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null }) {
-  if (!data) return <p role="alert" className="p-6 text-sm text-muted">Customer analytics could not be loaded. Please refresh to try again.</p>;
+export function CustomerDashboard({ data, approvedAnswers, orders = null, team = null }: { data: DashboardData | null; approvedAnswers: number; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null; /** People & teams: its filters and figures, and its one-line summary. */ team?: { summary: string; content: React.ReactNode } | null }) {
+  if (!data) return <div className="space-y-4 p-5 sm:p-6">{team?.content}<p role="alert" className="text-sm text-muted">Customer analytics could not be loaded. Please refresh to try again.</p></div>;
   const t = data.totals;
   const comparable = data.history_since && Date.parse(data.history_since) <= Date.parse(data.start) - data.days * 86400000;
   const change = comparable ? t.previous === t.received ? "Same number as the previous period" : t.previous ? `${Math.abs(Math.round((t.received - t.previous) / t.previous * 100))}% ${t.received > t.previous ? "more" : "fewer"} than the previous period` : "No questions in the previous period" : "More history is needed for a period comparison";
@@ -25,11 +26,15 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null }: { da
     { label: "Email buttons", kinds: ["email"], icon: "✉️" },
     { label: "Other links", kinds: ["website", "custom"], icon: "🔗" },
   ].map((channel) => ({ ...channel, count: data.clicks.filter((c) => channel.kinds.includes(c.kind)).reduce((n, c) => n + c.clicks, 0) }));
-  return <section className="space-y-6 p-5 sm:p-6" aria-label="Customer dashboard" data-testid="customer-dashboard">
+  const topClick = [...data.clicks].sort((a, b) => b.clicks - a.clicks)[0];
+  return <section className="space-y-3 p-5 sm:p-6" aria-label="Customer dashboard" data-testid="customer-dashboard">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="font-semibold">Your agent at work</h2><p className="hint">{date(data.start)} – {date(new Date(Date.parse(data.end) - 1).toISOString())} · UTC</p></div>
       <nav aria-label="Dashboard period" className="flex gap-1 rounded-full border border-border p-1">{[7, 30, 90].map((days) => <Link key={days} href={`/business?days=${days}#customer-dashboard`} aria-current={data.days === days ? "page" : undefined} className={`rounded-full px-3 py-1.5 text-sm ${data.days === days ? "bg-accent text-white dark:text-black" : "text-muted hover:bg-accent-soft"}`}>{days} days</Link>)}</nav>
     </div>
+    {team && <SubFold icon="👥" title="People & teams" summary={team.summary} id="dashboard-team" testId="dashboard-team">{team.content}</SubFold>}
+    <SubFold icon="💬" title="Customer questions" id="dashboard-questions" testId="dashboard-questions"
+      summary={t.received ? `${t.received} ${t.received === 1 ? "question" : "questions"} · agent answered ${rate(t.automatic, t.received)}%${data.pending ? ` · ${data.pending} awaiting your team` : ""}` : data.pending ? `${data.pending} awaiting your team` : "No questions in this period"}>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="dashboard-metrics">
       <Metric title="Customer questions" value={t.received} detail={change} />
       <Metric title="Agent answered" value={t.automatic} detail={t.received ? `${rate(t.automatic, t.received)}% of questions in this period` : "No questions recorded yet"} accent />
@@ -37,7 +42,6 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null }: { da
       <Link href="/inbox" className="rounded-2xl border border-border p-4 hover:border-accent"><p className="text-xs text-muted">Awaiting your team</p><p className="my-2 text-3xl font-semibold" data-testid="dashboard-pending">{data.pending}</p><p className="text-xs text-accent">Go to My Agent →</p></Link>
     </div>
     <div className="rounded-2xl bg-accent-soft/40 p-4 text-sm" data-testid="dashboard-insight">{t.received ? <>Your agent answered <b>{t.automatic} of {t.received}</b> recorded questions without involving your team.</> : <>Your dashboard starts with the first question a customer asks your business agent.</>}</div>
-    {orders && <OrdersDashboard stats={orders} days={data.days} />}
     <section className="space-y-3 rounded-2xl border border-border p-4" aria-label="Questions over time">
       <div><h3 className="font-semibold">Questions over time</h3><p className="hint">Outcomes of questions received each day. Today is still in progress.</p></div>
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">{outcomes.map(([key, label]) => <span key={key} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: colours[key] }} />{label}</span>)}</div>
@@ -64,7 +68,16 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null }: { da
         </dl>
       </section>
     </div>
-    <section className="space-y-4 rounded-2xl border border-border p-4" aria-label="Customer action clicks">
+    </SubFold>
+    {orders && (
+      <SubFold icon="🛒" title="Orders" id="dashboard-orders" testId="dashboard-orders"
+        summary={`${orders.received} ${orders.received === 1 ? "order" : "orders"} · ${new Intl.NumberFormat("en-GB", { style: "currency", currency: orders.currency }).format(orders.takings / 100)} takings${orders.open.toAccept ? ` · ⏳ ${orders.open.toAccept} to accept` : ""}`}>
+        <OrdersDashboard stats={orders} days={data.days} />
+      </SubFold>
+    )}
+    <SubFold icon="👆" title="Customer action clicks" id="dashboard-clicks" testId="dashboard-clicks"
+      summary={clickTotal ? `${clickTotal} ${clickTotal === 1 ? "click" : "clicks"}${topClick ? ` · most: ${topClick.label}` : ""}` : "No clicks in this period"}>
+    <section className="space-y-4" aria-label="Customer action clicks">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h3 className="font-semibold">Customer action clicks</h3><p className="hint mt-1">Customer clicks on your published buttons. Your own test clicks are excluded.</p></div>
         <SectionLink id="book-or-order" className="btn-primary">Customer actions</SectionLink>
@@ -75,6 +88,7 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null }: { da
       {data.clicks.length > 0 && <details><summary className="cursor-pointer text-sm text-accent">Breakdown by button</summary><ul className="mt-3 space-y-3">{data.clicks.map((c) => <li key={`${c.kind}:${c.label}`}><div className="mb-1 flex justify-between gap-3 text-sm"><span className="break-words">{c.label}</span><b>{c.clicks}</b></div><div className="h-2 rounded-full bg-accent-soft"><div className="h-full rounded-full bg-accent" style={{ width: `${c.clicks / data.clicks[0].clicks * 100}%` }} /></div></li>)}</ul></details>}
       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted"><span>Customer clicks are counted. Completed bookings and calls aren&apos;t tracked.</span><span>Tracking since {date(data.tracking_since)}</span></div>
     </section>
+    </SubFold>
   </section>;
 }
 
