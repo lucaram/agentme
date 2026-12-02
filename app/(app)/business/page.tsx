@@ -31,6 +31,9 @@ import { formatHours, readHoursText } from "@/lib/business/opening-hours";
 import { AddBusinessIntro } from "./AddBusinessIntro";
 import { WaysEditor } from "./WaysEditor";
 import { TestAgent } from "./TestAgent";
+import { AgentReadiness } from "./AgentReadiness";
+import { agentReadiness } from "@/lib/business/readiness";
+import { conflictsFor } from "@/lib/business/readiness-server";
 import { waysOf } from "@/lib/business/booking";
 import { businessDescription, publicBusinessDetails } from "@/lib/business/details";
 import { ActionButton } from "@/components/ActionButton";
@@ -132,8 +135,6 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const groupsCount = places.filter((p) => p.conversation_id).length;
   const communitiesCount = places.filter((p) => p.community_id && p.status !== "invited").length;
   const changeList = changes ?? [];
-  const siteSummary = siteError ? "Website status unavailable" : site ? `${site.domain} · ${site.live_at ? "Connected" : site.status === "reading" ? "Reading…" : site.status === "error" ? "Needs attention" : "Ready for review"}` : initialWebsite ? "Website saved · connection needed" : "No website connected";
-  const documentsSummary = `${siteSummary}${sources.length ? ` · ${plural(sources.length, "link")}` : ""}`;
   const publicPage = { settings: pageSettings(agent.business_info), cover: await currentCover(agent.id), qr: await permanentQr(agent.handle) };
   const { page: _look, ...shownInfo } = (agent.business_info ?? {}) as Record<string, unknown>;
   void _look;
@@ -141,8 +142,11 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
     .update(JSON.stringify([agent.display_name, agent.avatar, agent.verified_domain, agent.bio, shownInfo, site?.live_at ?? null, site?.learned ?? null, site?.hidden ?? null]))
     .digest("hex")
     .slice(0, 16);
-  const orderingSummary = ordering.enabled ? `Taking orders (${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" & ")})` : "";
-  const knowsSummary = [about ? "About" : "", details.hours || details.address ? "Details" : "", ways.length ? plural(ways.length, "customer action") : "", offerings.prices.length ? plural(groupItems(offerings.prices).filter((x) => !x.hidden).length, "price") : "", documentsSummary, orderingSummary, faqs.length ? plural(faqs.length, "answer") : ""].filter(Boolean).join(" · ");
+  // How ready the agent is, and where the business's own sources disagree.
+  const readiness = agentReadiness({ about, opening: openingHours, hoursText: details.hours, address: details.address, actions: ways.length, prices: groupItems(offerings.prices).filter((x) => !x.hidden).length });
+  const conflicts = await conflictsFor(agent.id);
+  const missing = readiness.filter((i) => !i.done);
+  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", ordering.enabled ? "taking orders" : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -163,7 +167,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
           </div>
           {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} />}
         </Fold>
-        <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : knowsSummary} badge={{ count: changeList.length, tone: "new" }}>
+        <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : readySummary} badge={{ count: changeList.length, tone: "new" }}>
+          <AgentReadiness items={readiness} conflicts={conflicts} />
           <Tabs
             label="What your agent knows"
             tabs={[
