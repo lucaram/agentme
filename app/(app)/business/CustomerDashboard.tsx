@@ -1,13 +1,15 @@
 import Link from "next/link";
 import type { DashboardData } from "@/lib/business/dashboard";
 import { SectionLink } from "@/components/SectionLink";
+import type { OrderStats } from "@/lib/orders/stats";
+import { OrdersDashboard } from "./OrdersDashboard";
 
 const rate = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const colours = { automatic: "#34d399", team: "#60a5fa", pending: "#fbbf24", unanswered: "#fb7185", closed: "#94a3b8", redirected: "#c084fc" };
 const outcomes = [["automatic", "Agent answered"], ["team", "Team answered"], ["pending", "Awaiting team"], ["unanswered", "Missed questions"], ["closed", "Closed questions"], ["redirected", "Redirected"]] as const;
 
-export function CustomerDashboard({ data, approvedAnswers }: { data: DashboardData | null; approvedAnswers: number }) {
+export function CustomerDashboard({ data, approvedAnswers, orders = null }: { data: DashboardData | null; approvedAnswers: number; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null }) {
   if (!data) return <p role="alert" className="p-6 text-sm text-muted">Customer analytics could not be loaded. Please refresh to try again.</p>;
   const t = data.totals;
   const comparable = data.history_since && Date.parse(data.history_since) <= Date.parse(data.start) - data.days * 86400000;
@@ -35,6 +37,7 @@ export function CustomerDashboard({ data, approvedAnswers }: { data: DashboardDa
       <Link href="/inbox" className="rounded-2xl border border-border p-4 hover:border-accent"><p className="text-xs text-muted">Awaiting your team</p><p className="my-2 text-3xl font-semibold" data-testid="dashboard-pending">{data.pending}</p><p className="text-xs text-accent">Go to My Agent →</p></Link>
     </div>
     <div className="rounded-2xl bg-accent-soft/40 p-4 text-sm" data-testid="dashboard-insight">{t.received ? <>Your agent answered <b>{t.automatic} of {t.received}</b> recorded questions without involving your team.</> : <>Your dashboard starts with the first question a customer asks your business agent.</>}</div>
+    {orders && <OrdersDashboard stats={orders} days={data.days} />}
     <section className="space-y-3 rounded-2xl border border-border p-4" aria-label="Questions over time">
       <div><h3 className="font-semibold">Questions over time</h3><p className="hint">Outcomes of questions received each day. Today is still in progress.</p></div>
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">{outcomes.map(([key, label]) => <span key={key} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: colours[key] }} />{label}</span>)}</div>
