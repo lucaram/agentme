@@ -21,7 +21,7 @@ import { OpenFromHash } from "@/components/OpenFromHash";
 import { BusinessInfoForm, SourcesManager } from "./BusinessForms";
 import { QuestionsAnswers } from "./QuestionsAnswers";
 import { offeringsOf } from "@/lib/business/offerings";
-import { facilityName, groupItems, priceText, readingPrices, readingSource } from "@/lib/business/offerings-shared";
+import { facilityName, groupItems, priceText, readingPrices, readingSource, type SourceRow } from "@/lib/business/offerings-shared";
 import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
 import { orderingOf } from "@/lib/ordering/store";
@@ -31,6 +31,9 @@ import { formatHours, readHoursText } from "@/lib/business/opening-hours";
 import { AddBusinessIntro } from "./AddBusinessIntro";
 import { WaysEditor } from "./WaysEditor";
 import { TestAgent } from "./TestAgent";
+import { PricesEditor } from "./PricesEditor";
+import { PriceSources } from "./PriceSources";
+import { priceSourcesNow } from "./offerings-page";
 import { AgentReadiness } from "./AgentReadiness";
 import { agentReadiness } from "@/lib/business/readiness";
 import { conflictsFor } from "@/lib/business/readiness-server";
@@ -146,7 +149,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const readiness = agentReadiness({ about, opening: openingHours, hoursText: details.hours, address: details.address, actions: ways.length, prices: groupItems(offerings.prices).filter((x) => !x.hidden).length });
   const conflicts = await conflictsFor(agent.id);
   const missing = readiness.filter((i) => !i.done);
-  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", ordering.enabled ? "taking orders" : ""].filter(Boolean).join(" · ");
+  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -224,11 +227,12 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               <details className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Customer-only information</summary><div className="pt-3"><BusinessInfoForm mode="customers" customers={info.customers ?? ""} /></div></details>
             </section>
             <section className={BODY} aria-label="Prices and facilities">
-              {/* Like Settings: a row each, opening its own page. */}
-              <nav aria-label="Prices and facilities" className="space-y-2">
+              {/* Prices right here (read from your menu, price list or website; tap one to change it); facilities on their own page. */}
+              <PriceSources sources={priceSourcesNow((allRows ?? []) as SourceRow[], offerings.prices, site?.domain ?? null)} empty={!offerings.prices.length} />
+              <PricesEditor prices={offerings.prices} ordering={{ enabled: ordering.enabled }} />
+              <nav aria-label="Facilities" className="space-y-2 pt-2">
                 {[
-                  { href: "/business/prices", icon: "💷", title: "Prices", testId: "prices-link", summary: (() => { const items = groupItems(offerings.prices).filter((x) => !x.hidden); const products = items.filter((x) => x.kind === "product").length; const services = items.length - products; const from = [...new Set(items.flatMap((x) => (x.source_label && !x.added ? [x.source_label] : [])))]; return items.length ? `${[products ? plural(products, "product") : "", services ? plural(services, "service") : ""].filter(Boolean).join(" · ")}${from.length ? ` · from ${from.slice(0, 2).join(", ")}${from.length > 2 ? ` and ${from.length - 2} more` : ""}` : ""}` : "None yet · products and services from your menu or price list"; })() },
-                  { href: "/business/facilities", icon: "🏷️", title: "Facilities", testId: "facilities-link", summary: (() => { const shownFacilities = offerings.facilities.filter((x) => !x.hidden); const yes = shownFacilities.filter((x) => x.status === "yes").map((x) => facilityName(x).label); return shownFacilities.length ? `${yes.length ? yes.slice(0, 3).join(", ") + (yes.length > 3 ? ` and ${yes.length - 3} more` : "") : "None available"}${shownFacilities.some((x) => !x.confirmed) ? " · some to check" : ""}` : "None yet · parking, step-free access, your own…"; })() },
+                  { href: "/business/facilities", icon: "🏷️", title: "Facilities", testId: "facilities-link", summary: (() => { const shownFacilities = offerings.facilities.filter((x) => !x.hidden); const yes = shownFacilities.filter((x) => x.status === "yes").map((x) => facilityName(x).label); return shownFacilities.length ? `${yes.length ? yes.slice(0, 3).join(", ") + (yes.length > 3 ? ` and ${yes.length - 3} more` : "") : "None available"}${shownFacilities.some((x) => !x.confirmed) ? " · some to check" : ""}` : "None yet · parking, step-free access, your own…"; })() }
                 ].map((r) => (
                   <Link key={r.href} href={r.href} className="card flex items-center gap-3 hover:bg-accent-soft" data-testid={r.testId}>
                     <span className="text-xl" aria-hidden>{r.icon}</span>
@@ -247,6 +251,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                   pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.own_delivery_hours,
                   pickup_same_as_opening: ordering.pickup_same_as_opening, delivery_same_as_pickup: ordering.delivery_same_as_pickup, menu: ordering.menu }}
                 opening={{ hours: ordering.opening_hours, text: formatHours(ordering.opening_hours) }}
+                pausedUntil={ordering.paused_until}
                 items={orderingItems}
                 payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
               />

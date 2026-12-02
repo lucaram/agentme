@@ -28,11 +28,13 @@ export type OrderingSettings = {
   pickup_same_as_opening: boolean; delivery_same_as_pickup: boolean; opening_hours: Hours; own_pickup_hours: Hours; own_delivery_hours: Hours;
   /** Everything on the menu can be ordered ("all"), or only the items chosen ("some"). */
   menu: "all" | "some";
+  /** New orders paused until this moment (null when taking them). */
+  paused_until: string | null;
 };
 export const DEFAULT_ORDERING: OrderingSettings = {
   enabled: false, pickup: true, notice_minutes: 20, min_order: 0, max_order: 10000, currency: "GBP", timezone: "Europe/London", hours: {}, contacts_only: false,
   delivery: false, delivery_areas: [], delivery_fee: 0, delivery_min_order: 0, delivery_notice_minutes: 45, delivery_hours: {},
-  pickup_same_as_opening: true, delivery_same_as_pickup: true, opening_hours: {}, own_pickup_hours: {}, own_delivery_hours: {}, menu: "all",
+  pickup_same_as_opening: true, delivery_same_as_pickup: true, opening_hours: {}, own_pickup_hours: {}, own_delivery_hours: {}, menu: "all", paused_until: null,
 };
 
 /** A UK postcode district ("SW1A", "E1", "M60"): the first half of a postcode. */

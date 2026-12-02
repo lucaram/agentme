@@ -15,7 +15,7 @@ export function agentReadiness(b: { about: string; opening: Hours | null; hoursT
     { key: "hours", label: "opening hours", done: hasHours(b.opening), todo: b.hoursText.trim() ? "Check your opening hours" : "Add your opening hours", href: "#about-business" },
     { key: "address", label: "address", done: Boolean(b.address.trim()), todo: "Add your address", href: "#business-information" },
     { key: "actions", label: "how to book or contact you", done: b.actions > 0, todo: "Add a way to book or contact you", href: "#book-or-order" },
-    { key: "prices", label: "prices", done: b.prices > 0, todo: "Add your prices", href: "/business/prices" },
+    { key: "prices", label: "prices", done: b.prices > 0, todo: "Add your prices", href: "#prices-facilities" },
   ];
 }
 

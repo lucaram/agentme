@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAgent } from "@/lib/auth";
+import { adminClient } from "@/lib/supabase/admin";
+import { orderingOf } from "@/lib/ordering/store";
+import { startOfNextDay } from "@/lib/ordering/pickup";
 import { acceptOrder, cancelOrder, declineOrder, markCollected, markReady } from "@/lib/orders/lifecycle";
 
 /** The customer cancels before the business accepts (a paid order is refunded in full). */
@@ -27,4 +30,24 @@ export async function businessOrderAction(orderId: string, step: "accept" | "dec
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/business");
   return result;
+}
+
+/**
+ * Busy: pause new orders for 30 minutes, an hour or until tomorrow (orders already placed carry on), or
+ * take them again now. Anyone working for the business can.
+ */
+export async function pauseOrdersAction(choice: "30" | "60" | "tomorrow" | "resume"): Promise<{ error?: string; until?: string | null }> {
+  const { agent } = await requireAgent();
+  if (agent.type !== "business") return { error: "Not found." };
+  const settings = await orderingOf(agent.id);
+  if (!settings.enabled) return { error: "You aren't taking orders." };
+  const now = new Date();
+  const until = choice === "resume" ? null
+    : choice === "tomorrow" ? startOfNextDay(now, settings.timezone).toISOString()
+    : choice === "30" || choice === "60" ? new Date(now.getTime() + Number(choice) * 60_000).toISOString()
+    : undefined;
+  if (until === undefined) return { error: "Not found." };
+  await adminClient().from("business_ordering").update({ paused_until: until, updated_at: now.toISOString() }).eq("agent_id", agent.id);
+  revalidatePath("/business");
+  return { until };
 }

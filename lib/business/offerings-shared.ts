@@ -75,6 +75,7 @@ export type PriceRow = {
   source_url: string | null; source_label: string | null; visibility: string; found_price: number | null; found_item: string | null;
   corrected: boolean; added: boolean; hidden: boolean; read_at: string | null;
   /** Customers can order it through their agent (Orders). */ orderable?: boolean;
+  /** Sold out until this moment (the start of the business's next day). */ sold_out_until?: string | null;
 };
 export type FacilityRow = { key: string; label: string | null; status: string; evidence: string | null; source_url: string | null; source_label: string | null; visibility: string; confirmed: boolean; hidden: boolean; updated_at: string };
 
@@ -87,6 +88,7 @@ export type Item = {
   /** Changed by the business (or added by it). */ corrected: boolean;
   /** Every option added by the business (nothing read from a document). */ added: boolean;
   source_label: string | null; read_at: string | null; visibility: string;
+  /** Sold out until this moment (null when it isn't). */ sold_out_until: string | null;
 };
 
 /** Rows → items (options in the order saved: smallest price first). */
@@ -104,6 +106,7 @@ export function groupItems(rows: PriceRow[]): Item[] {
       options: sorted.map((o) => ({ id: o.id, label: o.variant, price: o.price === null ? null : Number(o.price), found_price: o.found_price === null ? null : Number(o.found_price), corrected: o.corrected, added: o.added, hidden: o.hidden })),
       hidden: options.every((o) => o.hidden), corrected: options.some((o) => o.corrected), added: options.every((o) => o.added),
       source_label: read?.source_label ?? null, read_at: read?.read_at ?? null, visibility: options.some((o) => o.visibility === "public") ? "public" : "customers",
+      sold_out_until: options.map((o) => o.sold_out_until ?? null).filter((t): t is string => Boolean(t)).sort().at(-1) ?? null,
     };
   }).sort((a, b) => (a.category ?? "~").localeCompare(b.category ?? "~") || a.item.localeCompare(b.item));
 }

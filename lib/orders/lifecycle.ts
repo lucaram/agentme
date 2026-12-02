@@ -61,6 +61,7 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
   const account = await businessStripe(catalog.agentId);
   if (!account?.charges_enabled) return { error: "This business can't take payments right now." };
   const s = catalog.settings;
+  if (s.paused_until) return { error: "This business has paused new orders for now. Please try again later." };
   // How it's fulfilled must be something the business does now: the time, and for a delivery the area and address.
   const f = mandate.fulfilment;
   if (f.type !== "pickup" && f.type !== "delivery") return { error: "This order can't be placed." };
@@ -77,6 +78,7 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
   if (fees.length > (f.type === "delivery" ? 1 : 0) || fees.some((l) => l.quantity !== 1 || l.unit_amount !== s.delivery_fee || l.variant_id !== `gid://agentme/Delivery/${catalog.agentId}/fee`)) return { error: "The delivery fee has changed. Please check your order again." };
   if (f.type === "delivery" && s.delivery_fee > 0 && !fees.length) return { error: "The delivery fee has changed. Please check your order again." };
   for (const line of mandate.line_items.filter((l) => !isDeliveryLine(l))) {
+    if (catalog.soldOut.variants.includes(line.variant_id)) return { error: `${line.title} is sold out today.` };
     const price = variants.get(line.variant_id);
     if (!price || price.amount !== line.unit_amount || price.currency !== mandate.currency) return { error: `${line.title} has changed or isn't available. Please check your order again.` };
   }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { orderCardAction, type OrderCard } from "../order-actions";
 import { businessOrderAction, cancelOrderAction } from "../../orders/actions";
+import { PauseOrders } from "@/components/business/PauseOrders";
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
 const MOVING = ["awaiting_payment", "paid", "accepted", "ready"];
@@ -145,6 +146,7 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false }: 
         </div>
       )}
       {!isBusiness && order.status === "awaiting_payment" && <p className="text-xs text-muted">Nothing reaches {business} until it&apos;s paid.</p>}
+      {isBusiness && MOVING.includes(order.status) && <PauseOrders pausedUntil={order.paused_until} compact onChange={() => void load()} />}
       <p className="text-xs"><Link href={`/orders/${orderId}`} className="text-muted underline" data-testid="order-receipt">Receipt</Link></p>
       {error && <p className="text-xs text-danger" role="alert">{error}</p>}
     </div>

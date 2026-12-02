@@ -7,7 +7,8 @@ import {
   COMMON_TAGS, PRICE_TYPES, PRICE_TYPE_LABEL, TAG_ICON, MAX_TAGS, durationText, formatPrice, groupItems, priceNote, priceText,
   type Item, type Kind, type PriceRow, type PriceType,
 } from "@/lib/business/offerings-shared";
-import { deleteItemAction, hideItemAction, saveItemAction } from "./actions";
+import { deleteItemAction, hideItemAction, saveItemAction, setSoldOutAction } from "./actions";
+import { orderableReason } from "@/lib/ordering/catalog";
 
 const NO_CATEGORY = "Other";
 type Draft = {
@@ -30,7 +31,7 @@ function Tag({ tag }: { tag: string }) {
  * ("10-inch £7.50 · 12-inch £8.50"), tags, and for services how they're priced, how long they take and
  * whether they need booking. Tap one to change anything.
  */
-export function PricesEditor({ prices }: { prices: PriceRow[] }) {
+export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** When the business takes orders: what can't be ordered (and why), and "Sold out today". */ ordering?: { enabled: boolean } }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -38,6 +39,12 @@ export function PricesEditor({ prices }: { prices: PriceRow[] }) {
   const counts = { product: items.filter((i) => i.kind === "product").length, service: items.filter((i) => i.kind === "service").length };
   const [tab, setTab] = useState<Kind>(counts.product || !counts.service ? "product" : "service");
   const [query, setQuery] = useState("");
+  const [onlyBlocked, setOnlyBlocked] = useState(false);
+  const orders = Boolean(ordering?.enabled);
+  const blocked = (i: Item) => (orders ? orderableReason(i) : null);
+  // The time when this list was opened: "sold out today" lasts until tomorrow, so it is enough.
+  const [openedAt] = useState(() => Date.now());
+  const soldOutNow = (i: Item) => Boolean(i.sold_out_until && Date.parse(i.sold_out_until) > openedAt);
   const [category, setCategory] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +53,8 @@ export function PricesEditor({ prices }: { prices: PriceRow[] }) {
   const inTab = items.filter((i) => i.kind === tab);
   const categories = [...new Set(inTab.map((i) => i.category ?? NO_CATEGORY))];
   const q = query.trim().toLowerCase();
-  const shown = inTab.filter((i) => (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
+  const blockedCount = inTab.filter((i) => blocked(i)).length;
+  const shown = inTab.filter((i) => (!onlyBlocked || blocked(i)) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
   const sections = categories.map((c) => [c, shown.filter((i) => (i.category ?? NO_CATEGORY) === c)] as const).filter(([, list]) => list.length);
   const allCategories = [...new Set(items.filter((i) => i.kind === (draft?.kind ?? tab)).flatMap((i) => (i.category ? [i.category] : [])))];
 
@@ -83,6 +91,12 @@ export function PricesEditor({ prices }: { prices: PriceRow[] }) {
 
       <div className="flex flex-wrap items-center gap-2">
         {inTab.length > 6 && <input className="input w-auto min-w-0 flex-1 py-1 text-sm" placeholder={`Search ${tab === "product" ? "products" : "services"}`} aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {(blockedCount > 0 || onlyBlocked) && (
+          <button type="button" aria-pressed={onlyBlocked} onClick={() => setOnlyBlocked((v) => !v)} data-testid="filter-blocked"
+            className={`shrink-0 rounded-full border px-3 py-1 text-xs ${onlyBlocked ? "border-amber-500/40 bg-amber-500/10 font-medium" : "border-border text-muted hover:bg-accent-soft"}`}>
+            Can&apos;t be ordered · {blockedCount}
+          </button>
+        )}
       </div>
       {categories.length > 1 && (
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto" aria-label="Categories">
@@ -111,8 +125,8 @@ export function PricesEditor({ prices }: { prices: PriceRow[] }) {
             {list.map((i) => {
               const changed = i.options.find((o) => o.corrected && o.found_price !== null && o.price !== null && o.found_price !== o.price);
               return (
-                <li key={i.group_id}>
-                  <button type="button" className={`flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-accent-soft ${i.hidden ? "opacity-50" : ""}`} onClick={() => { setError(null); setDraft(draftOf(i)); }} data-testid="price-item">
+                <li key={i.group_id} className="flex items-stretch">
+                  <button type="button" className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 text-left hover:bg-accent-soft ${i.hidden ? "opacity-50" : ""}`} onClick={() => { setError(null); setDraft(draftOf(i)); }} data-testid="price-item">
                     <span className="min-w-0 flex-1 space-y-0.5">
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium">{i.item}</span>
@@ -128,9 +142,17 @@ export function PricesEditor({ prices }: { prices: PriceRow[] }) {
                         {i.hidden ? "Hidden from your agent · " : ""}
                         {changed ? `Changed by you · the document says ${formatPrice(changed.found_price!, i.currency)}` : i.added ? "Added by you" : i.corrected ? "Changed by you" : i.source_label ?? ""}
                       </span>
+                      {blocked(i) && !i.hidden && <span className="block text-[11px] text-amber-700 dark:text-amber-400" data-testid="cant-order">Can&apos;t be ordered · {blocked(i)}</span>}
+                      {orders && soldOutNow(i) && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid="sold-out">Sold out today · back on sale tomorrow</span>}
                     </span>
                     <span className="mt-1 text-accent" aria-hidden>›</span>
                   </button>
+                  {orders && !blocked(i) && !i.hidden && (
+                    <button type="button" className="shrink-0 border-l border-border px-3 text-[11px] text-muted hover:bg-accent-soft hover:text-foreground" disabled={pending} data-testid="sold-out-toggle"
+                      onClick={() => act(() => setSoldOutAction(i.group_id, !soldOutNow(i)), soldOutNow(i) ? `${i.item} is back on sale.` : `${i.item} is sold out until tomorrow.`)}>
+                      {soldOutNow(i) ? "Back on sale" : "Sold out today"}
+                    </button>
+                  )}
                 </li>
               );
             })}

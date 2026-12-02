@@ -80,7 +80,10 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
   } catch {
     return false;
   }
-  if (!parsed.is_order) return false;
+  // Sold out today: not on the menu the model saw, but a customer asking for it is told so.
+  const lower = opts.text.toLowerCase();
+  const soldOut = catalog.soldOut.titles.filter((t) => lower.includes(t.toLowerCase().replace(/s$/, "")));
+  if (!parsed.is_order && !soldOut.length) return false;
 
   const at$ = `@${business.handle}`;
   const say = (content: string, metadata: Record<string, unknown> = {}) => postMessage({ conversationId: opts.conversationId, from: "agent", agentId: opts.buyer.id, content, metadata });
@@ -89,11 +92,22 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
     await say(content, { kind: "order_ask", request: opts.text.slice(0, 1500), business_handle: business.handle, ...extra });
     return true;
   };
+  // Busy: new orders are paused for a while.
+  if (s.paused_until) {
+    const back = new Intl.DateTimeFormat("en-GB", { timeZone: s.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(s.paused_until));
+    await say(`${at$} isn't taking new orders right now: they're back from ${back}. Ask me again then.`, { kind: "order_paused", business_handle: business.handle });
+    return true;
+  }
   // Businesses take orders only from verified accounts.
   if (!(await hasVerifiedPhone(opts.buyer.id))) return ask(`To order from ${at$}, verify your phone number first (Settings → Privacy): businesses take orders only from verified accounts. Then tell me "done".`, { link: "/settings/privacy" });
 
-  const { lines, unclear, notFound } = resolveOrder(parsed, menu);
+  const resolved = resolveOrder(parsed, menu);
+  const { lines, unclear } = resolved;
+  // What's sold out isn't "not on the menu".
+  const notFound = resolved.notFound.filter((n) => !soldOut.some((t) => n.toLowerCase().includes(t.toLowerCase().replace(/s$/, ""))));
+  const soldOutText = soldOut.length ? `${soldOut.join(", ")} ${soldOut.length === 1 ? "is" : "are"} sold out today at ${at$}.` : "";
   if (unclear.length) return ask(unclearQuestion(unclear[0]), { way: opts.way });
+  if (!lines.length && soldOut.length) return ask(`${soldOutText} Would you like something else?`, { way: opts.way });
   if (!lines.length) return ask(notFound.length ? `${notFound.join(", ")} ${notFound.length === 1 ? "isn't" : "aren't"} on ${at$}'s menu. What would you like instead?` : `What would you like to order from ${at$}?`, { way: opts.way });
 
   // Pickup or delivery: what they chose, or the only one there is.
@@ -141,7 +155,8 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
     share_name: opts.buyer.display_name, status: "draft",
     ...(chosen ? { address_id: chosen.id, addresses } : {}),
   };
-  const missing = notFound.length ? `\n(${notFound.join(", ")} ${notFound.length === 1 ? "isn't" : "aren't"} on the menu, so I left ${notFound.length === 1 ? "it" : "them"} out.)` : "";
+  const missing = (notFound.length ? `\n(${notFound.join(", ")} ${notFound.length === 1 ? "isn't" : "aren't"} on the menu, so I left ${notFound.length === 1 ? "it" : "them"} out.)` : "")
+    + (soldOut.length ? `\n(${soldOutText} I left ${soldOut.length === 1 ? "it" : "them"} out.)` : "");
   // A one-line summary: the card under it shows the items.
   const how = way === "pickup" ? `pickup ${draft.at_label}` : `delivered ${draft.at_label} to ${chosen!.label}`;
   await say(`🛒 Your order from ${business.display_name}: ${money(total, currency)}, ${how}. Approve it with your passkey and pay, and I'll send it to ${at$}.${missing}`, draft as unknown as Record<string, unknown>);
