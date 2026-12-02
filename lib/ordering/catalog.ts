@@ -21,10 +21,18 @@ export type OrderingSettings = {
   currency: string; timezone: string; hours: Hours; contacts_only: boolean;
   /** Delivery by the business's own staff, to these postcode districts (money in minor units). */
   delivery: boolean; delivery_areas: string[]; delivery_fee: number; delivery_min_order: number; delivery_notice_minutes: number; delivery_hours: Hours;
+  /**
+   * `hours` and `delivery_hours` above are the times that apply: pickup follows the opening hours (About)
+   * unless the business set different times, and delivery follows pickup unless it set its own.
+   */
+  pickup_same_as_opening: boolean; delivery_same_as_pickup: boolean; opening_hours: Hours; own_pickup_hours: Hours; own_delivery_hours: Hours;
+  /** Everything on the menu can be ordered ("all"), or only the items chosen ("some"). */
+  menu: "all" | "some";
 };
 export const DEFAULT_ORDERING: OrderingSettings = {
   enabled: false, pickup: true, notice_minutes: 20, min_order: 0, max_order: 10000, currency: "GBP", timezone: "Europe/London", hours: {}, contacts_only: false,
   delivery: false, delivery_areas: [], delivery_fee: 0, delivery_min_order: 0, delivery_notice_minutes: 45, delivery_hours: {},
+  pickup_same_as_opening: true, delivery_same_as_pickup: true, opening_hours: {}, own_pickup_hours: {}, own_delivery_hours: {}, menu: "all",
 };
 
 /** A UK postcode district ("SW1A", "E1", "M60"): the first half of a postcode. */
@@ -50,6 +58,9 @@ export const OrderingInput = z.object({
   delivery_min_order: z.number().min(0).max(10000),
   delivery_notice_minutes: z.number().int().min(10).max(240),
   delivery_hours: HoursSchema,
+  pickup_same_as_opening: z.boolean(),
+  delivery_same_as_pickup: z.boolean(),
+  menu: z.enum(["all", "some"]),
 })
   .refine((s) => s.min_order <= s.max_order, { message: "The minimum order can't be more than the most an order can be." })
   .refine((s) => s.pickup || s.delivery, { message: "Offer pickup, delivery or both." });

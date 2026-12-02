@@ -7,6 +7,7 @@ import { requireBusinessPermission } from "@/lib/business/access";
 import { groupItems, type PriceRow } from "@/lib/business/offerings-shared";
 import { OrderingInput, orderableReason, toMinor } from "@/lib/ordering/catalog";
 import { businessStripe, onboardingLink, paymentsConfigured } from "@/lib/payments/stripe";
+import { orderingOf } from "@/lib/ordering/store";
 import { describeRetry, hit } from "@/lib/limits";
 
 type Out = { error?: string };
@@ -33,12 +34,19 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
   const s = parsed.data;
   const db = adminClient();
   if (s.enabled) {
-    const { count } = await db.from("business_prices").select("id", { count: "exact", head: true }).eq("agent_id", agent.id).eq("orderable", true);
-    if (!count) return { error: "Choose at least one item customers can order first." };
+    // Something to order: everything on the menu that can be ordered, or the items chosen.
+    const { data: rows } = await db.from("business_prices").select("*").eq("agent_id", agent.id);
+    const items = groupItems((rows ?? []) as PriceRow[]).filter((item) => !orderableReason(item));
+    const chosen = new Set(((rows ?? []) as PriceRow[]).filter((r) => r.orderable).map((r) => r.group_id));
+    if (!(s.menu === "all" ? items.length : items.filter((item) => chosen.has(item.group_id)).length)) return { error: s.menu === "all" ? "Nothing on your menu can be ordered yet: give your items a fixed price in Prices first." : "Choose at least one item customers can order first." };
+    // Pickup follows the opening hours (About) unless set differently; delivery follows pickup unless set differently.
     const open = (h: typeof s.hours) => Object.values(h).some((windows) => windows?.length);
-    if (s.pickup && !open(s.hours)) return { error: "Add your pickup hours first." };
+    const opening = (await orderingOf(agent.id)).opening_hours;
+    const pickupHours = s.pickup_same_as_opening ? opening : s.hours;
+    const deliveryHours = s.delivery_same_as_pickup ? pickupHours : s.delivery_hours;
+    if (s.pickup && !open(pickupHours)) return { error: s.pickup_same_as_opening ? "Add your opening hours in About first, or set different pickup hours." : "Add your pickup hours first." };
     if (s.delivery && !s.delivery_areas.length) return { error: "Add the postcode districts you deliver to first." };
-    if (s.delivery && !open(s.delivery_hours)) return { error: "Add your delivery hours first." };
+    if (s.delivery && !open(deliveryHours)) return { error: s.delivery_same_as_pickup ? "Add your opening hours in About first, or set different delivery hours." : "Add your delivery hours first." };
     // Every order is paid when it's placed: no payments, no orders.
     if (!(await businessStripe(agent.id))?.charges_enabled) return { error: "Connect Stripe first: every order is paid when it's placed." };
   }
@@ -49,6 +57,7 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     hours: s.hours, contacts_only: s.contacts_only, updated_at: new Date().toISOString(),
     delivery: s.delivery, delivery_areas: s.delivery_areas, delivery_fee: toMinor(s.delivery_fee, currency), delivery_min_order: toMinor(s.delivery_min_order, currency),
     delivery_notice_minutes: s.delivery_notice_minutes, delivery_hours: s.delivery_hours,
+    pickup_same_as_opening: s.pickup_same_as_opening, delivery_same_as_pickup: s.delivery_same_as_pickup, menu: s.menu,
   });
   if (error) return { error: "Couldn't save your ordering settings. Please try again." };
   revalidatePath("/business");

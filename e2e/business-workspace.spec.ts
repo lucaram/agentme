@@ -56,7 +56,9 @@ test("business workspace preserves agent information, custom actions, documents 
     expect((await f.db.from("task_exchanges").select("id").eq("to_agent", f.business.agent.id)).data).toEqual([]);
 
     const information = await open(shop, "fold-own-words");
-    await information.getByLabel("Opening hours", { exact: true }).fill("Tuesday to Sunday 12–23, closed Mondays.");
+    // Opening hours, day by day: Tuesday 12:00–21:00, with a note.
+    await information.getByTestId("opening-day").filter({ hasText: "Tuesday" }).getByRole("button", { name: "Closed · add hours" }).click();
+    await information.getByLabel("Anything else about your hours").fill("Closed bank holidays.");
     await information.getByLabel("Business address").fill("12 Public Street, Camden");
     await information.getByRole("button", { name: "Save", exact: true }).click();
     await expect(information.getByRole("status")).toContainText("Saved");
@@ -115,7 +117,7 @@ test("business workspace preserves agent information, custom actions, documents 
     const visitor = await browser.newContext(); sessions.push(visitor);
     const publicPage = await visitor.newPage(); await publicPage.goto(`/u/${f.business.agent.handle}`);
     await expect(publicPage.getByText(introduction.trim(), { exact: true })).toBeVisible();
-    await expect(publicPage.getByText("Tuesday to Sunday 12–23, closed Mondays.", { exact: false })).toBeVisible();
+    await expect(publicPage.getByText("Tue 12:00–21:00. Closed Monday, Wednesday, Thursday, Friday, Saturday and Sunday. Closed bank holidays.", { exact: false })).toBeVisible();
     await expect(publicPage.locator("body")).not.toContainText("9876");
     await expect(publicPage.getByRole("link", { name: /Request catering/ })).toBeVisible();
     await publicPage.getByText(/More options \(/).click();

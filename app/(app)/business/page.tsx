@@ -26,7 +26,8 @@ import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
 import { orderingOf } from "@/lib/ordering/store";
 import { businessStripe, paymentsConfigured, syncAccount } from "@/lib/payments/stripe";
-import { fromMinor, orderableReason } from "@/lib/ordering/catalog";
+import { HoursSchema, fromMinor, orderableReason } from "@/lib/ordering/catalog";
+import { formatHours, readHoursText } from "@/lib/business/opening-hours";
 import { AddBusinessIntro } from "./AddBusinessIntro";
 import { WaysEditor } from "./WaysEditor";
 import { TestAgent } from "./TestAgent";
@@ -104,6 +105,10 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const personEmail = person && person !== user.id ? (await adminClient().auth.admin.getUserById(person)).data.user : null;
   const email = person === user.id ? { address: user.email ?? null, confirmed: Boolean(user.emailConfirmed) } : { address: personEmail?.email ?? null, confirmed: Boolean(personEmail?.email_confirmed_at) };
   const details = publicBusinessDetails(info, site);
+  // Opening hours, day by day (once confirmed); until then, the hours written in words, read into days.
+  const savedOpening = HoursSchema.safeParse((info as { opening_hours?: unknown }).opening_hours);
+  const openingHours = (info as { opening_hours?: unknown }).opening_hours !== undefined && savedOpening.success ? savedOpening.data : null;
+  const hoursNote = String((info as { hours_note?: string }).hours_note ?? "");
   const ways = waysOf(agent.business_info);
   const inAbout = new Set(linksIn(about).map(linkKey));
   const inCustomers = new Set(linksIn(info.customers ?? "").map(linkKey));
@@ -171,7 +176,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
           >
             {/* About: the description, hours and address (one save), then the buttons customers tap. */}
             <section className={BODY} aria-label="About your business">
-              <BusinessInfoForm about={about} details={{ hours: details.hours, address: details.address, fromWebsite: Boolean(site?.live_at && (info.hours === undefined || info.address === undefined)) }} />
+              <BusinessInfoForm about={about} details={{ hours: details.hours, address: details.address, fromWebsite: Boolean(site?.live_at && (info.hours === undefined || info.address === undefined)), opening: openingHours, note: hoursNote, suggested: openingHours ? null : readHoursText(details.hours) }} />
               <div id="book-or-order" className="scroll-mt-40 border-t border-border pt-4">
                 <h3 className="mb-2 font-medium">Customer actions</h3>
                 <p className="mb-3 text-sm" data-testid="taps-explained">
@@ -232,10 +237,11 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               </nav>
             </section>
             <section className={BODY} aria-label="Ordering through your agent">
-              <p className="hint">Orders arrive in My Agent, each as its own topic: accept, decline and mark them ready there.</p>
               <OrderingEditor
-                settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
-                  pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.delivery_hours }}
+                settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.own_pickup_hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
+                  pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.own_delivery_hours,
+                  pickup_same_as_opening: ordering.pickup_same_as_opening, delivery_same_as_pickup: ordering.delivery_same_as_pickup, menu: ordering.menu }}
+                opening={{ hours: ordering.opening_hours, text: formatHours(ordering.opening_hours) }}
                 items={orderingItems}
                 payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
               />

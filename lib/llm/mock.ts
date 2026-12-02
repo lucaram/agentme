@@ -1,4 +1,5 @@
 import { mockOrderParse, type MenuEntry } from "@/lib/ordering/order-parse";
+import { readHoursText } from "@/lib/business/opening-hours";
 import {
   heuristicIntent,
   heuristicPlan,
@@ -128,6 +129,11 @@ export class MockProvider implements LLMProvider {
       case "compare_points":
         value = mockComparePoints(String(ctx.text ?? ""));
         break;
+      case "hours_read": {
+        const read = readHoursText(String(ctx.text ?? "")) ?? {};
+        value = { days: Object.entries(read).flatMap(([day, windows]) => (windows ?? []).map(([from, to]) => ({ day, from, to }))), note: "" };
+        break;
+      }
       case "order_parse":
         value = mockOrderParse(String(ctx.text ?? ""), (ctx.menu ?? []) as MenuEntry[], String(ctx.today ?? ""));
         break;

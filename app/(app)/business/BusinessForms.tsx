@@ -1,5 +1,7 @@
 "use client";
 
+import { OpeningHoursField } from "./OpeningHoursField";
+import type { Hours } from "@/lib/ordering/catalog";
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -15,7 +17,7 @@ import { CountedField } from "@/components/CountedField";
 import { BUSINESS_LIMITS } from "@/lib/social/limits";
 
 /** "About your business" with opening hours and address (public), or "For customers only", in your own words. */
-export function BusinessInfoForm({ about = "", customers = "", mode = "about", details }: { about?: string; customers?: string; mode?: "about" | "customers"; details?: { hours: string; address: string; fromWebsite: boolean } }) {
+export function BusinessInfoForm({ about = "", customers = "", mode = "about", details }: { about?: string; customers?: string; mode?: "about" | "customers"; details?: { hours: string; address: string; fromWebsite: boolean; opening: Hours | null; note: string; suggested: Hours | null } }) {
   const [state, action, pending] = useActionState(saveBusinessInfoAction, undefined);
   return (
     <form action={action} className="space-y-4" aria-label={mode === "about" ? "Business description" : "Customer-only information"}>
@@ -35,10 +37,9 @@ export function BusinessInfoForm({ about = "", customers = "", mode = "about", d
       </div>}
       {mode === "about" && details && <div id="business-information" className="scroll-mt-40 space-y-3">
         {details.fromWebsite && <p className="hint">Hours and address from your published website are filled in. Save to use your own.</p>}
-        <CountedField id="hours" label="Opening hours" max={BUSINESS_LIMITS.hours} maxRows={5} defaultValue={details.hours} />
+        <OpeningHoursField initial={details.opening} note={details.note} written={details.opening ? "" : details.hours} suggested={details.suggested} />
         <CountedField id="address" label="Business address" max={BUSINESS_LIMITS.address} maxRows={5} defaultValue={details.address} />
         {/* What was shown, so hours or an address from the website are only saved as yours when you change them. */}
-        <input type="hidden" name="hours_was" value={details.hours} />
         <input type="hidden" name="address_was" value={details.address} />
       </div>}
       {mode === "customers" && <div>

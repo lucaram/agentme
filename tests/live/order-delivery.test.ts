@@ -68,9 +68,11 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
     ]);
     if (error) throw error;
     const allWeek = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["10:00", "23:00"]]]));
+    // Only opening hours (About): pickup follows them, and delivery follows pickup (the defaults).
+    await f.db.from("agents").update({ business_info: { ...(f.business.agent.business_info as object), opening_hours: allWeek } }).eq("id", biz);
     await f.db.from("business_ordering").upsert({
-      agent_id: biz, enabled: true, timezone: middayZone(), notice_minutes: 20, hours: allWeek,
-      delivery: true, delivery_areas: ["SW1A", "SW1V"], delivery_fee: 250, delivery_min_order: 1500, delivery_notice_minutes: 30, delivery_hours: allWeek,
+      agent_id: biz, enabled: true, timezone: middayZone(), notice_minutes: 20,
+      delivery: true, delivery_areas: ["SW1A", "SW1V"], delivery_fee: 250, delivery_min_order: 1500, delivery_notice_minutes: 30,
     });
     await f.db.from("business_stripe").upsert({ agent_id: biz, stripe_account_id: ACCOUNT, charges_enabled: true, details_submitted: true });
 

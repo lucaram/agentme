@@ -32,16 +32,17 @@ describe.skipIf(!dbUp)("business workspace compatibility and privacy", () => {
     delete withoutDetails.hours;
     delete withoutDetails.address;
     await f.db.from("agents").update({ business_info: withoutDetails as never }).eq("id", f.business.agent.id);
-    const details = new FormData(); details.set("about", "A welcoming public business introduction."); details.set("hours", "Every day 10–8"); details.set("hours_was", "Every day 10–8"); details.set("address", "12 Public Street"); details.set("address_was", "");
+    const details = new FormData(); details.set("about", "A welcoming public business introduction."); const everyDay = JSON.stringify(Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["10:00", "20:00"]]])));
+    details.set("opening_hours", everyDay); details.set("opening_hours_was", everyDay); details.set("hours_note", ""); details.set("hours_note_was", ""); details.set("address", "12 Public Street"); details.set("address_was", "");
     expect(await saveBusinessInfoAction(undefined, details)).toMatchObject({ saved: true });
     expect(await read()).toMatchObject({ address: "12 Public Street" });
     expect((await read()).hours).toBeUndefined();
-    details.set("hours_was", "");
+    details.set("opening_hours_was", "{}");
     expect(await saveBusinessInfoAction(undefined, details)).toMatchObject({ saved: true });
     const many = Array.from({ length: 8 }, (_, i) => ({ kind: "book", value: `https://sole.example/book/${i}`, label: `Book ${i}`, primary: i === 7 }));
     expect(await saveWaysAction(many)).toMatchObject({ saved: true });
     const info = await read();
-    expect(info).toMatchObject({ about: "A welcoming public business introduction.", customers: "Updated private customer terms", hours: "Every day 10–8", address: "12 Public Street", faqs: expect.any(Array) });
+    expect(info).toMatchObject({ about: "A welcoming public business introduction.", customers: "Updated private customer terms", hours: "Every day 10:00–20:00.", address: "12 Public Street", faqs: expect.any(Array) });
     expect(waysOf(info)).toEqual(many);
   });
 
