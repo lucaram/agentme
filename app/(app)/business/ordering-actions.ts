@@ -8,6 +8,7 @@ import { groupItems, type PriceRow } from "@/lib/business/offerings-shared";
 import { OrderingInput, orderableReason, toMinor } from "@/lib/ordering/catalog";
 import { businessStripe, onboardingLink, paymentsConfigured } from "@/lib/payments/stripe";
 import { orderingOf } from "@/lib/ordering/store";
+import { disconnectStripe } from "@/lib/payments/disconnect";
 import { addressPostcode } from "@/lib/ordering/delivery";
 import { nearbyDistricts } from "@/lib/ordering/nearby";
 import { publicBusinessDetails } from "@/lib/business/details";
@@ -115,4 +116,12 @@ export async function suggestDistrictsAction(): Promise<{ districts?: string[]; 
   if (!district) return { error: "Add your address with its postcode in About first." };
   const districts = await nearbyDistricts(district);
   return districts?.length ? { districts } : { error: "Couldn't find districts near you just now. Type them in instead." };
+}
+
+/** "Disconnect Stripe": the agent stops taking orders (not while an order still needs the account). */
+export async function disconnectStripeAction(): Promise<Out> {
+  const { agent } = await requireBusiness();
+  const result = await disconnectStripe(agent.id, "business");
+  revalidatePath("/business");
+  return result;
 }

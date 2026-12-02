@@ -7,7 +7,7 @@ import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
 import { PauseOrders } from "@/components/business/PauseOrders";
 import { SectionLink } from "@/components/SectionLink";
-import { connectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
+import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
 type Settings = {
@@ -15,7 +15,7 @@ type Settings = {
   pickup: boolean; delivery: boolean; delivery_areas: string; delivery_fee: number; delivery_min_order: number; delivery_notice_minutes: number; delivery_hours: Hours;
   pickup_same_as_opening: boolean; delivery_same_as_pickup: boolean; menu: "all" | "some";
 };
-export type Payments = { configured: boolean; connected: boolean; ready: boolean };
+export type Payments = { configured: boolean; connected: boolean; ready: boolean; /** Disconnected before (reconnecting uses the same account). */ disconnected?: boolean };
 
 const NOTICE = [10, 15, 20, 30, 45, 60, 90, 120];
 const noticeLabel = (m: number) => (m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`);
@@ -123,7 +123,16 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
         <div data-testid="stripe-status" className="flex flex-wrap gap-2 pl-10">
           {payments.configured && (payments.ready
             ? <a href="https://dashboard.stripe.com" target="_blank" rel="noopener noreferrer" className="btn-ghost px-3 py-1 text-xs">Open Stripe</a>
-            : <button type="button" className="btn-primary px-3 py-1 text-xs" disabled={pending} onClick={connectStripe} data-testid="connect-stripe">{payments.connected ? "Finish setting up" : "Connect Stripe"}</button>)}
+            : <button type="button" className="btn-primary px-3 py-1 text-xs" disabled={pending} onClick={connectStripe} data-testid="connect-stripe">{payments.connected ? "Finish setting up" : payments.disconnected ? "Reconnect Stripe" : "Connect Stripe"}</button>)}
+          {payments.connected && (
+            <button type="button" className="self-center text-xs text-muted underline hover:text-foreground" disabled={pending} data-testid="disconnect-stripe"
+              onClick={() => {
+                if (!window.confirm("Disconnect Stripe from AGENTME?\n\nYour agent will stop taking orders. Past payments and refunds stay in your Stripe account. You can reconnect any time, with the same account.")) return;
+                run(() => disconnectStripeAction(), () => "Stripe is disconnected. Your agent has stopped taking orders.");
+              }}>
+              Disconnect Stripe
+            </button>
+          )}
         </div>
       </Step>
 
