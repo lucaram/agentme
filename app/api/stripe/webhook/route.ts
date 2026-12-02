@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { readWebhook, syncAccount } from "@/lib/payments/stripe";
 import { markPaid, markUnpaid } from "@/lib/orders/lifecycle";
+import { disconnectedInStripe } from "@/lib/payments/disconnect";
 
 /**
  * Stripe's notifications: payments on businesses' own accounts (Connect events) and changes to those
@@ -40,6 +41,10 @@ async function handle(event: Stripe.Event) {
     }
     case "account.updated":
       await syncAccount(event.data.object.id);
+      return;
+    // The business disconnected AGENTME from inside its Stripe account.
+    case "account.application.deauthorized":
+      if (event.account) await disconnectedInStripe(event.account);
       return;
     default:
       return;

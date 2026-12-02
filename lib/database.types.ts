@@ -533,9 +533,9 @@ isOneToOne: true
                   Update: { contents?: Json; hash?: string; status?: string; credential_id?: string | null; signature?: Json | null; expires_at?: string; signed_at?: string | null; used_at?: string | null }
                   Relationships: []
                 },"business_stripe": {
-                  Row: { agent_id: string; stripe_account_id: string; charges_enabled: boolean; details_submitted: boolean; updated_at: string }
-                  Insert: { agent_id: string; stripe_account_id: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string }
-                  Update: { stripe_account_id?: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string }
+                  Row: { agent_id: string; stripe_account_id: string; charges_enabled: boolean; details_submitted: boolean; updated_at: string; disconnected_at: string | null }
+                  Insert: { agent_id: string; stripe_account_id: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string; disconnected_at?: string | null }
+                  Update: { stripe_account_id?: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string; disconnected_at?: string | null }
                   Relationships: []
                 },"user_addresses": {
                   Row: { id: string; user_id: string; label: string; line1: string; line2: string; city: string; postcode: string; phone: string; instructions: string; is_default: boolean; created_at: string; updated_at: string }

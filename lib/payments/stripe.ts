@@ -33,9 +33,21 @@ const app = () => env.appUrl.replace(/\/$/, "");
 
 export type BusinessStripe = { stripe_account_id: string; charges_enabled: boolean; details_submitted: boolean };
 
+/** The business's connected Stripe account (null when it has none, or disconnected it). */
 export async function businessStripe(agentId: string): Promise<BusinessStripe | null> {
-  const { data } = await adminClient().from("business_stripe").select("stripe_account_id, charges_enabled, details_submitted").eq("agent_id", agentId).maybeSingle();
+  const { data } = await adminClient().from("business_stripe").select("stripe_account_id, charges_enabled, details_submitted").eq("agent_id", agentId).is("disconnected_at", null).maybeSingle();
   return data;
+}
+
+/** Its Stripe account even when disconnected (reconnecting uses the same one). */
+async function anyBusinessStripe(agentId: string) {
+  const { data } = await adminClient().from("business_stripe").select("stripe_account_id, disconnected_at").eq("agent_id", agentId).maybeSingle();
+  return data;
+}
+
+/** Did this business disconnect its Stripe account (from AGENTME or from inside Stripe)? */
+export async function stripeDisconnected(agentId: string): Promise<boolean> {
+  return Boolean((await anyBusinessStripe(agentId))?.disconnected_at);
 }
 
 /** Can this (Accounts v2) account take card payments yet, and has the business been through sign-up? */
@@ -58,6 +70,9 @@ export async function syncAccount(accountId: string): Promise<BusinessStripe | n
  * (Stripe's Accounts v2), and the same account is used afterwards.
  */
 export async function onboardingLink(agentId: string, displayName?: string): Promise<string> {
+  // Reconnecting: the same Stripe account as before.
+  const before = await anyBusinessStripe(agentId);
+  if (before?.disconnected_at) await adminClient().from("business_stripe").update({ disconnected_at: null, updated_at: new Date().toISOString() }).eq("agent_id", agentId);
   let row = await businessStripe(agentId);
   if (!row) {
     const account = await stripe().v2.core.accounts.create({

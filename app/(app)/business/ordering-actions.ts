@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
 import { requireBusinessPermission } from "@/lib/business/access";
+import { businessAllows } from "@/lib/business/permissions";
 import { groupItems, type PriceRow } from "@/lib/business/offerings-shared";
 import { OrderingInput, orderableReason, toMinor } from "@/lib/ordering/catalog";
 import { businessStripe, onboardingLink, paymentsConfigured } from "@/lib/payments/stripe";
 import { orderingOf } from "@/lib/ordering/store";
+import { disconnectStripe } from "@/lib/payments/disconnect";
 import { addressPostcode } from "@/lib/ordering/delivery";
 import { nearbyDistricts } from "@/lib/ordering/nearby";
 import { publicBusinessDetails } from "@/lib/business/details";
@@ -19,6 +21,15 @@ async function requireBusiness() {
   const { user, agent } = await requireBusinessPermission("configure");
   if (agent.type !== "business") throw new Error("Not a business account");
   return { user, agent };
+}
+
+/**
+ * Connecting and disconnecting Stripe: the Owner only. The account is where the business's money goes,
+ * and Stripe's sign-up asks for one person's identity and bank details.
+ */
+async function requireOwner(): Promise<{ agent: Awaited<ReturnType<typeof requireBusiness>>["agent"] } | { error: string }> {
+  const { user, agent } = await requireBusiness();
+  return businessAllows(user.businessRole, "ownership") ? { agent } : { error: "Only the Owner can connect or disconnect Stripe." };
 }
 
 /** The currency the business prices in (most of its prices), for its order limits. */
@@ -94,7 +105,9 @@ export async function setOrderableAction(groupIds: string[], orderable: boolean)
 
 /** Connect Stripe (or finish setting it up): the link to Stripe's own pages for this business. */
 export async function connectStripeAction(): Promise<Out & { url?: string }> {
-  const { agent } = await requireBusiness();
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
+  const { agent } = owner;
   if (!paymentsConfigured()) return { error: "Payments aren't available on this AGENTME yet." };
   const limit = await hit("stripeLinksPerAgent", agent.id);
   if (!limit.allowed) return { error: `Please wait ${describeRetry(limit.retryAfterSeconds)} and try again.` };
@@ -115,4 +128,14 @@ export async function suggestDistrictsAction(): Promise<{ districts?: string[]; 
   if (!district) return { error: "Add your address with its postcode in About first." };
   const districts = await nearbyDistricts(district);
   return districts?.length ? { districts } : { error: "Couldn't find districts near you just now. Type them in instead." };
+}
+
+/** "Disconnect Stripe": the agent stops taking orders (not while an order still needs the account). */
+export async function disconnectStripeAction(): Promise<Out> {
+  const owner = await requireOwner();
+  if ("error" in owner) return owner;
+  const { agent } = owner;
+  const result = await disconnectStripe(agent.id, "business");
+  revalidatePath("/business");
+  return result;
 }

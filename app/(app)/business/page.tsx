@@ -25,7 +25,7 @@ import { facilityName, groupItems, priceText, readingPrices, readingSource, type
 import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
 import { orderingOf } from "@/lib/ordering/store";
-import { businessStripe, paymentsConfigured, syncAccount } from "@/lib/payments/stripe";
+import { businessStripe, paymentsConfigured, stripeDisconnected, syncAccount } from "@/lib/payments/stripe";
 import { HoursSchema, fromMinor, orderableReason } from "@/lib/ordering/catalog";
 import { formatHours, readHoursText } from "@/lib/business/opening-hours";
 import { AddBusinessIntro } from "./AddBusinessIntro";
@@ -260,7 +260,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 opening={{ hours: ordering.opening_hours, text: formatHours(ordering.opening_hours) }}
                 pausedUntil={ordering.paused_until}
                 items={orderingItems}
-                payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
+                payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled), disconnected: !stripeAccount && (await stripeDisconnected(agent.id)), owner: user.businessRole === "owner" }}
               />
             </section>
             <section className={BODY} aria-label="Questions and answers">
