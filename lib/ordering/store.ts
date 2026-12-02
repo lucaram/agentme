@@ -8,13 +8,23 @@ import { DEFAULT_ORDERING, HoursSchema, catalogProducts, type OrderingSettings, 
 
 /** A business's ordering settings (the defaults until it saves its own). */
 export async function orderingOf(agentId: string): Promise<OrderingSettings> {
-  const { data } = await adminClient().from("business_ordering").select("*").eq("agent_id", agentId).maybeSingle();
-  if (!data) return DEFAULT_ORDERING;
-  const hours = HoursSchema.safeParse(data.hours);
-  const deliveryHours = HoursSchema.safeParse(data.delivery_hours);
+  const db = adminClient();
+  const [{ data }, { data: agent }] = await Promise.all([
+    db.from("business_ordering").select("*").eq("agent_id", agentId).maybeSingle(),
+    db.from("agents").select("business_info").eq("id", agentId).maybeSingle(),
+  ]);
+  const hoursOf = (value: unknown) => { const parsed = HoursSchema.safeParse(value); return parsed.success ? parsed.data : {}; };
+  // The opening hours (About): pickup follows them unless the business set different times.
+  const opening = hoursOf((agent?.business_info as { opening_hours?: unknown } | null)?.opening_hours);
+  if (!data) return { ...DEFAULT_ORDERING, opening_hours: opening, hours: opening, delivery_hours: opening };
+  const ownPickup = hoursOf(data.hours), ownDelivery = hoursOf(data.delivery_hours);
+  const pickupHours = data.pickup_same_as_opening ? opening : ownPickup;
   return {
-    enabled: data.enabled, pickup: data.pickup, notice_minutes: data.notice_minutes, min_order: data.min_order, max_order: data.max_order, currency: data.currency, timezone: data.timezone, hours: hours.success ? hours.data : {}, contacts_only: data.contacts_only,
-    delivery: data.delivery, delivery_areas: data.delivery_areas ?? [], delivery_fee: data.delivery_fee, delivery_min_order: data.delivery_min_order, delivery_notice_minutes: data.delivery_notice_minutes, delivery_hours: deliveryHours.success ? deliveryHours.data : {},
+    enabled: data.enabled, pickup: data.pickup, notice_minutes: data.notice_minutes, min_order: data.min_order, max_order: data.max_order, currency: data.currency, timezone: data.timezone, contacts_only: data.contacts_only,
+    delivery: data.delivery, delivery_areas: data.delivery_areas ?? [], delivery_fee: data.delivery_fee, delivery_min_order: data.delivery_min_order, delivery_notice_minutes: data.delivery_notice_minutes,
+    hours: pickupHours, delivery_hours: data.delivery_same_as_pickup ? pickupHours : ownDelivery,
+    pickup_same_as_opening: data.pickup_same_as_opening, delivery_same_as_pickup: data.delivery_same_as_pickup, opening_hours: opening, own_pickup_hours: ownPickup, own_delivery_hours: ownDelivery,
+    menu: data.menu === "some" ? "some" : "all",
   };
 }
 
@@ -31,6 +41,9 @@ export async function publicCatalog(handle: string): Promise<{ agentId: string; 
   if (!agent || agent.type !== "business" || (await accountRestricted(agent.owner_id))) return null;
   const settings = await orderingOf(agent.id);
   if (!settings.enabled) return null;
-  const { data } = await adminClient().from("business_prices").select("*").eq("agent_id", agent.id).eq("orderable", true);
-  return { agentId: agent.id, handle: agent.handle, settings, products: catalogProducts((data ?? []) as PriceRow[], `${env.appUrl.replace(/\/$/, "")}/u/${agent.handle}`) };
+  // Everything on the menu that can be ordered (new items too), or only the items the business chose.
+  const query = adminClient().from("business_prices").select("*").eq("agent_id", agent.id);
+  const { data } = settings.menu === "some" ? await query.eq("orderable", true) : await query;
+  const rows = ((data ?? []) as PriceRow[]).map((row) => (settings.menu === "all" ? { ...row, orderable: true } : row));
+  return { agentId: agent.id, handle: agent.handle, settings, products: catalogProducts(rows, `${env.appUrl.replace(/\/$/, "")}/u/${agent.handle}`) };
 }

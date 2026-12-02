@@ -72,7 +72,7 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     ]);
     if (error) throw error;
     const allWeek = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["10:00", "23:00"]]]));
-    await f.db.from("business_ordering").upsert({ agent_id: biz, enabled: true, timezone: zone, notice_minutes: 20, hours: allWeek });
+    await f.db.from("business_ordering").upsert({ agent_id: biz, enabled: true, timezone: zone, notice_minutes: 20, hours: allWeek, pickup_same_as_opening: false });
     await f.db.from("business_stripe").upsert({ agent_id: biz, stripe_account_id: ACCOUNT, charges_enabled: true, details_submitted: true });
     await f.db.from("agent_identifiers").insert({ agent_id: f.luca.agent.id, kind: "phone", hash: crypto.randomUUID(), hint: "+44 •••• 0123" });
 
