@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireAgent } from "@/lib/auth";
@@ -5,8 +6,7 @@ import { getAgentById } from "@/lib/data/agents";
 import { getOrder } from "@/lib/orders/lifecycle";
 import { fromMinor } from "@/lib/ordering/catalog";
 import { LocalTime } from "@/components/LocalTime";
-import { CancelOrder } from "./CancelOrder";
-import { BusinessOrderActions } from "./BusinessOrderActions";
+import { topicLink } from "@/lib/orders/notify";
 import { AutoRefresh } from "./AutoRefresh";
 import { adminClient } from "@/lib/supabase/admin";
 import { addressLine } from "@/lib/ordering/delivery";
@@ -29,7 +29,10 @@ const DELIVERY_STATUS: Record<string, { icon: string; text: string }> = {
   collected: { icon: "🏠", text: "Delivered" },
 };
 
-/** One order, for the person who placed it (or the business it's for). */
+/**
+ * An order's receipt, for the person who placed it (or the business it's for). Read-only: everything
+ * you do with an order happens in its My Agent topic.
+ */
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
   const { paid } = await searchParams;
@@ -43,6 +46,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const status = (delivery ? DELIVERY_STATUS[order.status] : undefined) ?? STATUS[order.status] ?? { icon: "•", text: order.status };
   const refunded = order.refunded_at ? ` · ${money(order.total_amount)} refunded` : order.payment_intent_id && ["declined", "cancelled", "expired"].includes(order.status) ? " · refund on its way" : "";
   const forBusiness = order.business_agent_id === agent.id;
+  // Its My Agent topic: where the order is followed and handled.
+  const { data: topic } = await adminClient().from("agent_threads").select("id, conversation_id").eq("order_id", order.id).eq("owner_id", forBusiness ? (business?.owner_id ?? "") : (order.buyer_user_id ?? "")).maybeSingle();
   // Offers: only while the customer's consent stands (they can withdraw it any time).
   const offers = forBusiness && order.buyer_user_id
     ? Boolean((await adminClient().from("marketing_consents").select("user_id").eq("user_id", order.buyer_user_id).eq("business_agent_id", order.business_agent_id).maybeSingle()).data)
@@ -58,7 +63,6 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       {paid && order.status === "awaiting_payment" && <p className="card text-sm" role="status">Payment received by Stripe: confirming it…</p>}
       <p className="card flex items-center gap-2 text-sm" data-testid="order-status"><span aria-hidden>{status.icon}</span>{status.text}{refunded}</p>
       {forBusiness && order.status === "paid" && order.accept_by && <p className="text-sm">Accept by <b><LocalTime iso={order.accept_by} /></b>, or the customer is refunded automatically.</p>}
-      {forBusiness && <BusinessOrderActions orderId={order.id} status={order.status} delivery={delivery} />}
       {delivery && (
         <div className="card space-y-1 text-sm" data-testid="order-delivery">
           <p className="font-medium">🛵 Delivery{order.fulfilment.district ? ` · ${order.fulfilment.district}` : ""}</p>
@@ -82,7 +86,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
         <li className="flex justify-between gap-3 px-3 py-2 text-sm font-semibold"><span>Total</span><span>{money(order.total_amount)}</span></li>
       </ul>
       {order.reason && ["declined", "cancelled", "expired"].includes(order.status) && <p className="text-sm text-muted">{order.reason}</p>}
-      {order.buyer_user_id === user.id && ["awaiting_payment", "paid"].includes(order.status) && <CancelOrder orderId={order.id} paid={order.status === "paid"} />}
+      {topic && <Link href={topicLink(topic)} className="btn-primary inline-block" data-testid="open-in-my-agent">Open in My Agent</Link>}
     </div>
   );
 }

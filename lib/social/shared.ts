@@ -174,7 +174,10 @@ export async function notify(
     kind: opts.kind ?? "info",
     needs_action: Boolean(opts.needsAction),
   }));
-  for (let i = 0; i < rows.length; i += 500) await adminClient().from("notices").insert(rows.slice(i, i + 500));
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await adminClient().from("notices").insert(rows.slice(i, i + 500));
+    if (error) console.error("notification not saved", area, opts.kind ?? "info", error.message);
+  }
 }
 
 /** "N days ago" as an ISO timestamp (kept out of components: reading the clock isn't pure). */

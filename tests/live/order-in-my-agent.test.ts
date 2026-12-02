@@ -96,10 +96,16 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     }
   });
 
+  // Like the app: what Luca types goes into a My Agent topic (the first message starts it).
+  let topic: string;
   const say = async (text: string) => {
     const { handleOwnerMessage } = await import("@/lib/coordination/orchestrator");
-    await handleOwnerMessage({ userId: f.luca.agent.owner_id, agent: f.luca.agent, conversationId: f.myAgent, text });
+    const { withThread } = await import("@/lib/agents/thread-context");
+    const { resolveThread } = await import("@/lib/agents/threads");
+    topic ??= await resolveThread({ userId: f.luca.agent.owner_id, conversationId: f.myAgent, text });
+    await withThread({ conversationId: f.myAgent, threadId: topic }, () => handleOwnerMessage({ userId: f.luca.agent.owner_id, agent: f.luca.agent, conversationId: f.myAgent, text }));
   };
+  const thread = async (ownerId: string) => (await f.db.from("agent_threads").select("id, conversation_id, order_state, title").eq("order_id", orderId).eq("owner_id", ownerId).maybeSingle()).data;
   const last = async () => (await f.db.from("messages").select("id, content, metadata").eq("conversation_id", f.myAgent).not("sender_agent_id", "is", null).order("created_at", { ascending: false }).limit(1).single()).data!;
   const meta = (m: { metadata: unknown }) => m.metadata as Record<string, unknown>;
   const actions = async () => ({ chat: await import("@/app/(app)/chats/order-actions"), orders: await import("@/app/(app)/orders/actions") });
@@ -159,6 +165,16 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(order).toMatchObject({ status: "awaiting_payment", total_amount: 1700, shared: { name: "Luca" }, stripe_account_id: ACCOUNT, fulfilment: { type: "pickup", at: meta(card).at } });
     const updated = (await f.db.from("messages").select("metadata").eq("id", card.id).single()).data!;
     expect(updated.metadata).toMatchObject({ status: "placed", order_id: orderId });
+    // The topic follows the order, and Stripe sends Luca back to it.
+    expect(await thread(f.luca.agent.owner_id)).toMatchObject({ id: topic, order_state: "order_paying" });
+    expect(checkouts.at(-1)?.get("success_url")?.endsWith(`/chats/${f.myAgent}?t=${topic}&paid=${orderId}`)).toBe(true);
+    expect(checkouts.at(-1)?.get("cancel_url")?.endsWith(`/chats/${f.myAgent}?t=${topic}&back=${orderId}`)).toBe(true);
+    expect(updated.metadata).toMatchObject({ payment_url: placed.paymentUrl });
+    // The live card: Luca's side only for Luca, nothing for anyone else.
+    expect(await chat.orderCardAction(orderId)).toMatchObject({ side: "customer", status: "awaiting_payment", total: 1700, delivery: null });
+    as(f.marco.agent.id);
+    expect(await chat.orderCardAction(orderId)).toEqual({ error: "Not found." });
+    as(f.luca.agent.id);
     // The same card can't be paid twice.
     expect(await chat.prepareOrderAction(card.id)).toEqual({ error: "This order was already placed." });
   });
@@ -176,13 +192,27 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(res.status).toBe(200);
     let m = await last();
     expect(meta(m)).toEqual({ kind: "order_update", order_id: orderId, event: "paid" });
-    // In the same thread as the order card, so the updates follow the order.
-    const threads = (await f.db.from("messages").select("id, thread_id").in("id", [m.id, card.id])).data!;
-    expect(threads[0].thread_id).toBeTruthy();
-    expect(threads[0].thread_id).toBe(threads[1].thread_id);
+    // In Luca's order topic, which is now waiting for the business.
+    expect((await f.db.from("messages").select("thread_id").eq("id", m.id).single()).data!.thread_id).toBe(topic);
     expect(m.content).toContain("💳 Paid £17.00");
-    const notice = (await f.db.from("notices").select("text, link, kind, needs_action, area").eq("user_id", f.business.userId).single()).data!;
-    expect(notice).toEqual({ text: "🛒 New paid order (£17.00) from Luca: accept within 15 minutes or it's refunded.", link: `/orders/${orderId}`, kind: "order", needs_action: true, area: "business" });
+    expect((await thread(f.luca.agent.owner_id))!.order_state).toBe("order_waiting");
+    // The business: its own topic in its My Agent, with the order card, under "Needs your attention".
+    const biz = (await thread(f.business.userId))!;
+    expect(biz).toMatchObject({ order_state: "order_to_accept" });
+    expect(biz.title).toMatch(/^Order from Luca · pickup .+, 13:30$/);
+    const { data: bizConv } = await f.db.from("conversations").select("kind, created_by").eq("id", biz.conversation_id).single();
+    expect(bizConv).toEqual({ kind: "my_agent", created_by: f.business.userId });
+    const received = (await f.db.from("messages").select("content, metadata, sender_agent_id").eq("thread_id", biz.id).single()).data!;
+    expect(received.metadata).toEqual({ kind: "order_received", order_id: orderId });
+    expect(received.sender_agent_id).toBe(f.business.agent.id);
+    expect(received.content).toMatch(/^🛒 New order from Luca: 2 × Margherita \(12-inch\) · £17\.00 · pickup .+, 13:30\. Accept it by \d\d:\d\d, or the customer is refunded automatically\.$/);
+    // The notification opens that topic, and stays pinned until the order is answered.
+    const link = `/chats/${biz.conversation_id}?t=${biz.id}`;
+    const notice = (await f.db.from("notices").select("text, link, kind, needs_action, area, resolved_at").eq("user_id", f.business.userId).single()).data!;
+    expect(notice).toEqual({ text: "🛒 New paid order (£17.00) from Luca: accept within 15 minutes or it's refunded.", link, kind: "order", needs_action: true, area: "business", resolved_at: null });
+    const { chat } = await actions();
+    as(f.business.agent.id);
+    expect(await chat.orderCardAction(orderId)).toMatchObject({ side: "business", status: "paid", name: "Luca", at_label: expect.stringMatching(/, 13:30$/), lines: [{ title: "Margherita (12-inch)", quantity: 2, amount: 1700 }] });
 
     const { orders } = await actions();
     // Only the business can move it on.
@@ -193,12 +223,15 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(await orders.businessOrderAction(orderId, "accept")).toEqual({});
     m = await last();
     expect(meta(m)).toMatchObject({ kind: "order_update", event: "accepted" });
+    expect([(await thread(f.luca.agent.owner_id))!.order_state, (await thread(f.business.userId))!.order_state]).toEqual(["order_preparing", "order_preparing"]);
+    expect((await f.db.from("notices").select("resolved_at").eq("user_id", f.business.userId).single()).data!.resolved_at).toBeTruthy();
     expect(await orders.businessOrderAction(orderId, "ready")).toEqual({});
     m = await last();
     expect(meta(m)).toMatchObject({ kind: "order_update", event: "ready" });
     expect(m.content).toContain("is ready to collect");
     expect(await orders.businessOrderAction(orderId, "collected")).toEqual({});
     expect((await f.db.from("orders").select("status").eq("id", orderId).single()).data!.status).toBe("collected");
+    expect([(await thread(f.luca.agent.owner_id))!.order_state, (await thread(f.business.userId))!.order_state]).toEqual(["order_collected", "order_collected"]);
   });
 
   it("a pickup time without enough notice is asked again, not drafted", async () => {
