@@ -137,7 +137,9 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
     .update(JSON.stringify([agent.display_name, agent.avatar, agent.verified_domain, agent.bio, shownInfo, site?.live_at ?? null, site?.learned ?? null, site?.hidden ?? null]))
     .digest("hex")
     .slice(0, 16);
-  const knowsSummary = [about ? "About" : "", details.hours || details.address ? "Details" : "", ways.length ? plural(ways.length, "customer action") : "", offerings.prices.length ? plural(groupItems(offerings.prices).filter((x) => !x.hidden).length, "price") : "", documentsSummary, faqs.length ? plural(faqs.length, "answer") : ""].filter(Boolean).join(" · ");
+  const { count: openOrders } = await adminClient().from("orders").select("id", { count: "exact", head: true }).eq("business_agent_id", agent.id).in("status", ["paid", "accepted", "ready"]);
+  const orderingSummary = ordering.enabled ? `Taking orders (${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" & ")})` : "";
+  const knowsSummary = [about ? "About" : "", details.hours || details.address ? "Details" : "", ways.length ? plural(ways.length, "customer action") : "", offerings.prices.length ? plural(groupItems(offerings.prices).filter((x) => !x.hidden).length, "price") : "", documentsSummary, orderingSummary, faqs.length ? plural(faqs.length, "answer") : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -165,6 +167,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               { id: "about-business", label: "About", testId: "fold-own-words" },
               { id: "website-documents", label: "Website & links", testId: "fold-documents", badge: { count: changeList.length, tone: "new" } },
               { id: "prices-facilities", label: "Prices & facilities", testId: "fold-offerings" },
+              { id: "orders", label: "Orders", testId: "fold-orders", badge: { count: openOrders ?? 0, tone: "new" } },
               { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: { count: faqs.length, tone: "total" } },
             ]}
           >
@@ -230,22 +233,20 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 ))}
               </nav>
             </section>
+            <section className={BODY} aria-label="Ordering through your agent">
+              <LiveOrders agentId={agent.id} />
+              <OrderingEditor
+                settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
+                  pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.delivery_hours }}
+                items={orderingItems}
+                payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
+              />
+            </section>
             <section className={BODY} aria-label="Questions and answers">
               <p className="hint">Your approved reusable answers. General answers from your team are added here only when you choose to publish them.</p>
               <QuestionsAnswers faqs={faqs} />
             </section>
           </Tabs>
-        </Fold>
-        <Fold name={SECTIONS} id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={ordering.enabled ? `Taking orders · ${orderingItems.filter((i) => i.orderable).length} items · ${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" & ")}` : "Off · customers order and pay through their agent"}>
-          <div className={BODY}>
-            <LiveOrders agentId={agent.id} />
-            <OrderingEditor
-              settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
-                pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.delivery_hours }}
-              items={orderingItems}
-              payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled) }}
-            />
-          </div>
         </Fold>
         <Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, invitations and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold>
         <Fold name={SECTIONS} id="share" icon="📷" title="Public page & sharing" testId="fold-qr" summary={`${publicPage.cover ? "Cover · " : ""}${publicPage.settings.accent ? `${publicPage.settings.accent[0].toUpperCase()}${publicPage.settings.accent.slice(1)} · ` : ""}Your page, QR code and printable poster`}>
