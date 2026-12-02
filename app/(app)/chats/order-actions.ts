@@ -10,10 +10,11 @@ import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 import { buildCartMandate } from "@/lib/mandates/cart";
 import { approvalOptions, approveMandate, createMandate } from "@/lib/mandates/store";
 import { publicCatalog } from "@/lib/ordering/store";
-import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
-import { deliveryLine, districtOf, sharedAddress } from "@/lib/ordering/delivery";
+import { pickupLabel, pickupProblem, timesFor } from "@/lib/ordering/pickup";
+import { orderingOf } from "@/lib/ordering/store";
+import { addressLine, deliveryLine, districtOf, sharedAddress } from "@/lib/ordering/delivery";
 import { getAddress } from "@/lib/ordering/buyer";
-import { placeOrder } from "@/lib/orders/lifecycle";
+import { getOrder, placeOrder } from "@/lib/orders/lifecycle";
 import type { OrderDraft } from "@/lib/ordering/agent-order";
 
 type Fail = { error: string };
@@ -23,10 +24,10 @@ async function ownDraft(messageId: string) {
   const { user, agent } = await requireAgent();
   if (!z.uuid().safeParse(messageId).success) return null;
   const own = await getOrCreateMyAgentConversation(user.id);
-  const { data } = await adminClient().from("messages").select("id, conversation_id, sender_agent_id, metadata").eq("id", messageId).maybeSingle();
+  const { data } = await adminClient().from("messages").select("id, conversation_id, thread_id, sender_agent_id, metadata").eq("id", messageId).maybeSingle();
   const draft = data?.metadata as OrderDraft | undefined;
   if (!data || data.conversation_id !== own.id || data.sender_agent_id !== agent.id || draft?.kind !== "order_draft") return null;
-  return { user, agent, draft };
+  return { user, agent, draft, threadId: data.thread_id };
 }
 
 const setDraft = async (messageId: string, draft: OrderDraft) => {
@@ -88,13 +89,17 @@ export async function prepareOrderAction(messageId: string, choice: { addressId?
 export async function placeOrderAction(messageId: string, mandateId: string, response: AuthenticationResponseJSON): Promise<{ paymentUrl: string; orderId: string } | Fail> {
   const own = await ownDraft(messageId);
   if (!own || !z.uuid().safeParse(mandateId).success) return { error: "Not found." };
-  const { user, agent, draft } = own;
+  const { user, agent, draft, threadId } = own;
   if (draft.status !== "draft") return { error: "This order was already placed or cancelled." };
   const approved = await approveMandate(user.id, mandateId, response);
   if (!approved.ok) return { error: approved.reason };
-  const placed = await placeOrder({ userId: user.id, buyerAgentId: agent.id, mandateId });
+  // The order belongs to the topic it was ordered in: Stripe sends them back there, and the topic follows the order.
+  const db = adminClient();
+  const { data: topic } = threadId ? await db.from("agent_threads").select("id, conversation_id").eq("id", threadId).eq("owner_id", user.id).eq("kind", "request").maybeSingle() : { data: null };
+  const placed = await placeOrder({ userId: user.id, buyerAgentId: agent.id, mandateId, returnTo: topic ? `/chats/${topic.conversation_id}?t=${topic.id}` : undefined });
   if ("error" in placed) return placed;
-  await setDraft(messageId, { ...draft, status: "placed", order_id: placed.orderId });
+  if (topic) await db.from("agent_threads").update({ order_id: placed.orderId, order_state: "order_paying", last_activity_at: new Date().toISOString() }).eq("id", topic.id);
+  await setDraft(messageId, { ...draft, status: "placed", order_id: placed.orderId, payment_url: placed.paymentUrl });
   return placed;
 }
 
@@ -104,4 +109,42 @@ export async function cancelDraftAction(messageId: string): Promise<{ error?: st
   if (own.draft.status !== "draft") return { error: "This order was already placed or cancelled." };
   await setDraft(messageId, { ...own.draft, status: "cancelled" });
   return {};
+}
+
+export type OrderCard = {
+  side: "customer" | "business";
+  status: string; way: "pickup" | "delivery"; at: string | null; accept_by: string | null;
+  /** "Wed 2 Dec, 13:30" in the business's time zone (where the order is picked up or delivered). */
+  at_label: string | null;
+  currency: string; total: number; lines: { title: string; quantity: number; amount: number }[];
+  /** It was paid (so a closed order is refunded); refunded once the refund went through. */
+  paid: boolean; refunded: boolean; reason: string | null; name: string | null;
+  /** The business, while the order is open (and for 90 days): where to deliver and a number to call. */
+  delivery: { district: string | null; address: string | null; phone: string | null; instructions: string | null; removed: boolean } | null;
+  offers: boolean;
+};
+
+/**
+ * An order card in My Agent, live: where the order stands, and what this side can do. Only for the
+ * person who placed it, or the business it's for.
+ */
+export async function orderCardAction(orderId: string): Promise<OrderCard | Fail> {
+  const { user, agent } = await requireAgent();
+  if (!z.uuid().safeParse(orderId).success) return { error: "Not found." };
+  const order = await getOrder(orderId);
+  const side = order?.business_agent_id === agent.id ? "business" : order?.buyer_user_id === user.id ? "customer" : null;
+  if (!order || !side) return { error: "Not found." };
+  const delivery = order.fulfilment.type === "delivery";
+  const a = order.shared.address;
+  const offers = side === "business" && order.buyer_user_id
+    ? Boolean((await adminClient().from("marketing_consents").select("user_id").eq("user_id", order.buyer_user_id).eq("business_agent_id", order.business_agent_id).maybeSingle()).data)
+    : false;
+  return {
+    side, status: order.status, way: delivery ? "delivery" : "pickup", at: order.fulfilment.at ?? null, accept_by: order.accept_by,
+    at_label: order.fulfilment.at ? pickupLabel(new Date(order.fulfilment.at), (await orderingOf(order.business_agent_id)).timezone) : null,
+    currency: order.currency, total: order.total_amount, lines: order.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: l.unit_amount * l.quantity })),
+    paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,
+    delivery: delivery ? { district: order.fulfilment.district ?? null, address: a ? addressLine(a) : null, phone: order.shared.phone ?? null, instructions: a?.instructions || null, removed: Boolean(order.personal_removed_at) } : null,
+    offers,
+  };
 }

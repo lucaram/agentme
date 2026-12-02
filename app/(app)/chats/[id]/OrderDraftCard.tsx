@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { startAuthentication } from "@simplewebauthn/browser";
 import type { OrderDraft } from "@/lib/ordering/agent-order";
 import { cancelDraftAction, placeOrderAction, prepareOrderAction } from "../order-actions";
+import { OrderLive } from "./OrderLive";
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
 
@@ -88,7 +89,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
           </div>
         </>
       ) : draft.status === "placed" && draft.order_id ? (
-        <p className="text-xs"><Link href={`/orders/${draft.order_id}`} className="text-accent underline" data-testid="view-order">View your order</Link></p>
+        <OrderLive orderId={draft.order_id} business={`@${draft.business.handle}`} paymentUrl={draft.payment_url} />
       ) : (
         <p className="text-xs text-muted">Cancelled. Nothing was ordered.</p>
       )}

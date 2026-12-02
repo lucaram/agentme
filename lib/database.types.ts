@@ -282,14 +282,14 @@ isOneToOne: false
                   ]
                 },"agent_threads": {
                   Row: {
-                    "conversation_id": string,"created_at": string,"id": string,"kind": string,"last_activity_at": string,"last_read_at": string,"owner_id": string,"renamed": boolean,"title": string
+                    "conversation_id": string,"created_at": string,"id": string,"kind": string,"last_activity_at": string,"last_read_at": string,"owner_id": string,"renamed": boolean,"title": string,"order_id": string | null,"order_state": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "conversation_id": string,"created_at"?: string,"id"?: string,"kind"?: string,"last_activity_at"?: string,"last_read_at"?: string,"owner_id": string,"renamed"?: boolean,"title"?: string
+                    "conversation_id": string,"created_at"?: string,"id"?: string,"kind"?: string,"last_activity_at"?: string,"last_read_at"?: string,"owner_id": string,"renamed"?: boolean,"title"?: string,"order_id"?: string | null,"order_state"?: string | null
                   }
                   Update: {
-                    "conversation_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"last_activity_at"?: string,"last_read_at"?: string,"owner_id"?: string,"renamed"?: boolean,"title"?: string
+                    "conversation_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"last_activity_at"?: string,"last_read_at"?: string,"owner_id"?: string,"renamed"?: boolean,"title"?: string,"order_id"?: string | null,"order_state"?: string | null
                   }
                   Relationships: [
                     {

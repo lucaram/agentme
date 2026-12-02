@@ -26,6 +26,7 @@ import { FactSuggestion } from "./FactSuggestion";
 import { ProfileUpdate } from "./ProfileUpdate";
 import { ComparisonCard } from "./ComparisonCard";
 import { OrderDraftCard } from "./OrderDraftCard";
+import { OrderLive } from "./OrderLive";
 import type { OrderDraft } from "@/lib/ordering/agent-order";
 import type { Comparison } from "@/lib/compare/comparison";
 import { BusinessSuggestion } from "./BusinessSuggestion";
@@ -200,7 +201,7 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
                   actions={Object.fromEntries(((m.metadata as unknown as Comparison).businesses ?? []).map((b) => [b.id, currentActions.get(b.id)?.all ?? []]))}
                 />
               )}
-              {meta.kind === "order_update" && isMyAgent && meta.order_id && <p className="mt-1 text-xs"><Link href={`/orders/${meta.order_id}`} className="text-accent underline" data-testid="order-update-link">View order</Link></p>}
+              {meta.kind === "order_received" && isMyAgent && meta.order_id && !m.removed_at && <OrderLive orderId={meta.order_id} business="" showItems />}
               {meta.kind === "order_ask" && isMyAgent && (meta.link === "/settings/addresses" || meta.link === "/settings/privacy") && <p className="mt-1 text-xs"><Link href={meta.link} className="text-accent underline" data-testid="order-ask-link">{meta.link === "/settings/addresses" ? "My addresses" : "Verify your phone"}</Link></p>}
               {meta.kind === "order_draft" && isMyAgent && !m.removed_at && <OrderDraftCard messageId={m.id} draft={m.metadata as unknown as OrderDraft} />}
               {meta.kind === "profile_update" && isMyAgent && <ProfileUpdate messageId={m.id} update={meta.update} shared={meta.shared} decided={meta.decided} />}

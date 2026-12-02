@@ -46,6 +46,8 @@ export type OrderDraft = {
   addresses?: DraftAddress[];
   status: "draft" | "placed" | "cancelled";
   order_id?: string;
+  /** Stripe's payment page for it, to finish paying from the card. */
+  payment_url?: string;
 };
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(fromMinor(minor, currency));

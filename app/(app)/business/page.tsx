@@ -24,7 +24,6 @@ import { offeringsOf } from "@/lib/business/offerings";
 import { facilityName, groupItems, priceText, readingPrices, readingSource } from "@/lib/business/offerings-shared";
 import { Thinking } from "@/components/Thinking";
 import { OrderingEditor, type OrderingItem } from "./OrderingEditor";
-import { LiveOrders } from "./LiveOrders";
 import { orderingOf } from "@/lib/ordering/store";
 import { businessStripe, paymentsConfigured, syncAccount } from "@/lib/payments/stripe";
 import { fromMinor, orderableReason } from "@/lib/ordering/catalog";
@@ -137,7 +136,6 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
     .update(JSON.stringify([agent.display_name, agent.avatar, agent.verified_domain, agent.bio, shownInfo, site?.live_at ?? null, site?.learned ?? null, site?.hidden ?? null]))
     .digest("hex")
     .slice(0, 16);
-  const { count: openOrders } = await adminClient().from("orders").select("id", { count: "exact", head: true }).eq("business_agent_id", agent.id).in("status", ["paid", "accepted", "ready"]);
   const orderingSummary = ordering.enabled ? `Taking orders (${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" & ")})` : "";
   const knowsSummary = [about ? "About" : "", details.hours || details.address ? "Details" : "", ways.length ? plural(ways.length, "customer action") : "", offerings.prices.length ? plural(groupItems(offerings.prices).filter((x) => !x.hidden).length, "price") : "", documentsSummary, orderingSummary, faqs.length ? plural(faqs.length, "answer") : ""].filter(Boolean).join(" · ");
 
@@ -167,7 +165,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               { id: "about-business", label: "About", testId: "fold-own-words" },
               { id: "website-documents", label: "Website & links", testId: "fold-documents", badge: { count: changeList.length, tone: "new" } },
               { id: "prices-facilities", label: "Prices & facilities", testId: "fold-offerings" },
-              { id: "orders", label: "Orders", testId: "fold-orders", badge: { count: openOrders ?? 0, tone: "new" } },
+              { id: "orders", label: "Orders", testId: "fold-orders" },
               { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: { count: faqs.length, tone: "total" } },
             ]}
           >
@@ -234,7 +232,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               </nav>
             </section>
             <section className={BODY} aria-label="Ordering through your agent">
-              <LiveOrders agentId={agent.id} />
+              <p className="hint">Orders arrive in My Agent, each as its own topic: accept, decline and mark them ready there.</p>
               <OrderingEditor
                 settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
                   pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.delivery_hours }}

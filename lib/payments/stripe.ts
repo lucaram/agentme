@@ -86,15 +86,18 @@ export async function onboardingLink(agentId: string, displayName?: string): Pro
 export type CheckoutLine = { title: string; quantity: number; unit_amount: number };
 
 /** A Stripe payment page for one order, on the business's own account (no AGENTME fee). Expires in 30 minutes. */
-export async function createCheckout(order: { id: string; stripe_account_id: string; currency: string; lines: CheckoutLine[] }) {
+export async function createCheckout(order: { id: string; stripe_account_id: string; currency: string; lines: CheckoutLine[]; returnTo?: string }) {
+  // Back to the order's My Agent topic (an app path only), or its receipt.
+  const back = order.returnTo && /^\/chats\/[0-9a-f-]{36}\?t=[0-9a-f-]{36}$/.test(order.returnTo) ? order.returnTo : `/orders/${order.id}`;
+  const join = back.includes("?") ? "&" : "?";
   return stripe().checkout.sessions.create({
     mode: "payment",
     line_items: order.lines.map((l) => ({ quantity: l.quantity, price_data: { currency: order.currency.toLowerCase(), unit_amount: l.unit_amount, product_data: { name: l.title.slice(0, 250) } } })),
     client_reference_id: order.id,
     metadata: { agentme_order_id: order.id },
     payment_intent_data: { metadata: { agentme_order_id: order.id } },
-    success_url: `${app()}/orders/${order.id}?paid=1`,
-    cancel_url: `${app()}/orders/${order.id}?back=1`,
+    success_url: `${app()}${back}${join}paid=${order.id}`,
+    cancel_url: `${app()}${back}${join}back=${order.id}`,
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
   }, { stripeAccount: order.stripe_account_id, idempotencyKey: `checkout-${order.id}` });
 }
