@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { openSection } from "./open-section";
+import { openDashboard, openSection } from "./open-section";
 import { config } from "dotenv";
 import { planBusinessFixture } from "../tests/fixtures/plan-business";
 
@@ -153,7 +153,7 @@ test("business workspace preserves agent information, custom actions, documents 
     await expect(shop.getByTestId("business-badge")).toHaveCount(0);
     await expect(shop.getByTestId("fold-activity-badge")).toHaveCount(0);
     await expect(shop.getByTestId("inbox-item")).toHaveCount(0);
-    await open(shop, "fold-activity");
+    await openDashboard(shop);
     const dashboard=shop.getByTestId("customer-dashboard");
     await expect(dashboard.getByTestId("dashboard-pending")).toHaveText("1");
     const clickStats=dashboard.getByRole("region",{name:"Customer action clicks",exact:true});
@@ -162,7 +162,7 @@ test("business workspace preserves agent information, custom actions, documents 
     await clickStats.getByRole("link",{name:"Customer actions",exact:true}).click();
     await expect(shop.getByTestId("fold-own-words")).toBeVisible();
     await expect(shop.getByRole("heading",{name:"Customer actions",exact:true})).toBeInViewport();
-    await open(shop,"fold-activity");
+    await openDashboard(shop);
     const knowledge=dashboard.getByRole("region",{name:"Knowledge opportunities",exact:true});
     await expect(knowledge.getByRole("list")).toHaveCount(0);
     for(let visit=0;visit<2;visit++) {
@@ -170,11 +170,12 @@ test("business workspace preserves agent information, custom actions, documents 
       await expect(shop.getByTestId("fold-faqs")).toBeVisible();
       await expect(shop.getByTestId("fold-faqs-tab")).toBeFocused();
       await expect(shop.getByTestId("fold-faqs-tab")).toBeInViewport();
-      await open(shop,"fold-activity");
+      await openDashboard(shop);
     }
     await expect(dashboard.getByRole("img", { name: /Daily recorded questions/ })).toBeVisible();
     await dashboard.getByRole("link",{name:/7 days/}).click();
     await expect(dashboard.getByRole("link",{name:"7 days",exact:true})).toHaveAttribute("aria-current","page");
+    await openDashboard(shop);
     await expect(dashboard.getByTestId("dashboard-pending")).toHaveText("1");
     await dashboard.getByRole("link",{name:/Go to My Agent/}).click();
     await expect(shop).toHaveURL(/\/chats\/[0-9a-f-]+$/);
@@ -184,7 +185,7 @@ test("business workspace preserves agent information, custom actions, documents 
     await item.getByRole("button",{name:"Send answer",exact:true}).click();
     await expect(item).toHaveCount(0);
     await expect(messages).toContainText("The team at Trattoria Sole: Yes, we can store four bicycles");
-    await shop.goto("/business#customer-dashboard");
+    await shop.goto("/business#customer-dashboard"); await openDashboard(shop);
     await expect(dashboard.getByTestId("dashboard-pending")).toHaveText("0");
     await expect(shop.getByTestId("inbox-item")).toHaveCount(0);
     await expect(dashboard.getByTestId("dashboard-insight")).toContainText("1 of 2");
@@ -196,7 +197,7 @@ test("business workspace preserves agent information, custom actions, documents 
     const declined=shop.getByTestId("inbox-item").filter({hasText:"folding kayak"});
     await declined.getByRole("button",{name:"We don't know",exact:true}).click();
     await expect(declined).toHaveCount(0);
-    await shop.goto("/business#customer-dashboard");
+    await shop.goto("/business#customer-dashboard"); await openDashboard(shop);
     await expect(dashboard.getByTestId("dashboard-pending")).toHaveText("0");
     await expect(dashboard.getByTestId("outcome-missed")).toHaveText("0");
     await expect(dashboard.getByTestId("outcome-closed")).toHaveText("1");
