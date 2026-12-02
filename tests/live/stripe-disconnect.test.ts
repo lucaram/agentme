@@ -9,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dbUp } from "./env";
 import { planBusinessFixture } from "../fixtures/plan-business";
 
-const auth = vi.hoisted(() => ({ agentId: "" }));
-vi.mock("@/lib/auth", () => ({ requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id, businessRole: "owner" } }; } }));
+const auth = vi.hoisted(() => ({ agentId: "", role: "owner" }));
+vi.mock("@/lib/auth", () => ({ requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id, businessRole: auth.role } }; } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const SECRET = "whsec_test_agentme_disconnect";
@@ -55,6 +55,15 @@ describe.skipIf(!dbUp)("disconnecting Stripe (live)", () => {
   const actions = () => import("@/app/(app)/business/ordering-actions");
   const stripe = () => import("@/lib/payments/stripe");
   const ordering = async () => (await f.db.from("business_ordering").select("enabled").eq("agent_id", f.business.agent.id).single()).data!.enabled;
+
+  it("only the Owner can connect or disconnect Stripe (a Manager can't)", async () => {
+    auth.role = "manager";
+    const a = await actions();
+    expect(await a.disconnectStripeAction()).toEqual({ error: "Only the Owner can connect or disconnect Stripe." });
+    expect(await a.connectStripeAction()).toEqual({ error: "Only the Owner can connect or disconnect Stripe." });
+    expect(await (await stripe()).businessStripe(f.business.agent.id)).toMatchObject({ stripe_account_id: ACCOUNT });
+    auth.role = "owner";
+  });
 
   it("not while an order still needs the account", async () => {
     expect(await (await actions()).disconnectStripeAction()).toEqual({ error: "1 order still needs your Stripe account (being paid, prepared or refunded). Finish or refund it in My Agent first." });
