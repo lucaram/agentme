@@ -75,7 +75,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   }), undefined, true);
 
   const editing = draft ? items.find((i) => i.group_id === draft.group_id) : undefined;
-  const addButton = (where: "top" | "bottom") => (
+  const addButton = (where: "top") => (
     <button type="button" className="text-sm font-medium text-accent hover:underline" data-testid={`add-${tab}-${where}`} onClick={() => { setError(null); setDraft({ ...newDraft(tab, currency), category: category && category !== NO_CATEGORY ? category : "" }); }}>
       ＋ Add a {tab}
     </button>
@@ -166,7 +166,6 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
         </details>
       ))}
 
-      {addButton("bottom")}
       {message && !draft && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
 
       {draft && (
