@@ -11,7 +11,7 @@ import { resolveConflictAction } from "./readiness-actions";
  * At the top of "What your agent knows": what your agent can answer customers about, what's missing
  * (one tap to where you add it), a way to test it, and where your own sources disagree.
  */
-export function AgentReadiness({ items, conflicts }: { items: ReadinessItem[]; conflicts: Conflict[] }) {
+export function AgentReadiness({ items, conflicts, waiting = 0 }: { items: ReadinessItem[]; conflicts: Conflict[]; /** Customers waiting for an answer the agent didn't know (Q&A). */ waiting?: number }) {
   const done = items.filter((i) => i.done);
   const todo = items.filter((i) => !i.done);
   const go = (href: string, label: string) => (href.startsWith("#")
@@ -25,7 +25,12 @@ export function AgentReadiness({ items, conflicts }: { items: ReadinessItem[]; c
         </p>
         <a href="#test-your-agent" className="shrink-0 text-xs text-accent underline" data-testid="readiness-test">Test your agent</a>
       </div>
-      {todo.length > 0 && <div className="flex flex-wrap gap-2" data-testid="readiness-todo">{todo.map((i) => <span key={i.key}>{go(i.href, i.todo)}</span>)}</div>}
+      {(todo.length > 0 || waiting > 0) && (
+        <div className="flex flex-wrap gap-2" data-testid="readiness-todo">
+          {waiting > 0 && <SectionLink id="gaps" className="rounded-full border border-amber-500/60 bg-amber-500/10 px-2.5 py-1 text-xs hover:bg-amber-500/20">❓ Answer {waiting} {waiting === 1 ? "customer's question" : "customers' questions"}</SectionLink>}
+          {todo.map((i) => <span key={i.key}>{go(i.href, i.todo)}</span>)}
+        </div>
+      )}
       {conflicts.map((c) => <ConflictCard key={c.key} conflict={c} />)}
     </div>
   );

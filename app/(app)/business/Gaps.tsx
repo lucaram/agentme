@@ -3,33 +3,24 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AutoGrowTextarea } from "@/components/AutoGrowTextarea";
-import { Fold } from "@/components/Fold";
 import { answerGapAction, dismissGapAction } from "./website-actions";
 
 export type GapView = { key: string; title: string; questions: string[]; ids: string[] };
 
 /**
- * "Questions your website doesn't answer": answer once, everyone who asked
- * gets it, and the agent knows it from now on. Always rendered (empty when
- * there's nothing), so a "✓ Sent" stays on screen after the page refreshes.
+ * At the top of Q&A: questions several customers asked that your agent didn't know. Answer once,
+ * everyone who asked gets it, and the agent knows it from now on. Rendered while there's something
+ * (or just sent), so a "✓ Sent" stays on screen after the page refreshes.
  */
-export function GapsSection({ gaps, name }: { gaps: GapView[]; name: string }) {
+export function GapsSection({ gaps }: { gaps: GapView[] }) {
   const [done, setDone] = useState<{ key: string; text: string }[]>([]);
   const open = gaps.filter((g) => !done.some((d) => d.key === g.key));
   if (!open.length && !done.length) return null;
   const people = open.reduce((n, g) => n + g.ids.length, 0);
   return (
-    <Fold
-      name={name}
-      id="gaps"
-      icon="❓"
-      title="Common questions awaiting answers"
-      testId="gaps"
-      badge={{ count: people, tone: "new" }}
-      summary={open.length ? `${open[0].title}${open.length > 1 ? ` · and ${open.length - 1} more` : ""}` : "All answered"}
-    >
-      <section className="space-y-3 px-5 py-5 sm:px-6" aria-label="Questions your website doesn't answer">
-        <p className="hint">Customers asked these and your agent didn&apos;t know. Answer once: everyone who asked gets it, and your agent answers it by itself from now on.</p>
+    <section id="gaps" className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" aria-label="Questions customers asked" data-testid="gaps">
+        <h3 className="font-medium">❓ Customers asked, your agent didn&apos;t know{people ? <span className="ml-2 text-xs font-normal text-muted">{people} {people === 1 ? "customer" : "customers"} waiting</span> : null}</h3>
+        <p className="hint">Answer once: everyone who asked gets it, and your agent answers it by itself from now on.</p>
         <ul className="space-y-3">
         {done.map((d) => (
           <li key={d.key} className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="gap-done">
@@ -40,8 +31,7 @@ export function GapsSection({ gaps, name }: { gaps: GapView[]; name: string }) {
           <Gap key={g.key} gap={g} onDone={(text) => setDone((list) => [...list, { key: g.key, text }])} />
         ))}
         </ul>
-      </section>
-    </Fold>
+    </section>
   );
 }
 

@@ -35,6 +35,9 @@ import { PricesEditor } from "./PricesEditor";
 import { PriceSources } from "./PriceSources";
 import { priceSourcesNow } from "./offerings-page";
 import { AgentReadiness } from "./AgentReadiness";
+import { GapsSection } from "./Gaps";
+import { gapTitle } from "@/lib/business/gaps";
+import { openBusinessQuestions } from "@/lib/business/website";
 import { agentReadiness } from "@/lib/business/readiness";
 import { conflictsFor } from "@/lib/business/readiness-server";
 import { waysOf } from "@/lib/business/booking";
@@ -145,11 +148,15 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
     .update(JSON.stringify([agent.display_name, agent.avatar, agent.verified_domain, agent.bio, shownInfo, site?.live_at ?? null, site?.learned ?? null, site?.hidden ?? null]))
     .digest("hex")
     .slice(0, 16);
+  // Questions several customers asked that the agent couldn't answer (answered once, in Q&A).
+  const gaps = (await openBusinessQuestions(agent.id)).filter((gap) => gap.items.length > 1)
+    .map((gap) => ({ key: gap.key, title: gapTitle(gap), questions: gap.items.map((item) => item.question), ids: gap.items.map((item) => item.id) }));
+  const waiting = gaps.reduce((n, gap) => n + gap.ids.length, 0);
   // How ready the agent is, and where the business's own sources disagree.
   const readiness = agentReadiness({ about, opening: openingHours, hoursText: details.hours, address: details.address, actions: ways.length, prices: groupItems(offerings.prices).filter((x) => !x.hidden).length });
   const conflicts = await conflictsFor(agent.id);
   const missing = readiness.filter((i) => !i.done);
-  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
+  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", waiting ? `❓ ${waiting} customer ${waiting === 1 ? "question" : "questions"} to answer` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -171,7 +178,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
           {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} />}
         </Fold>
         <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : readySummary} badge={{ count: changeList.length, tone: "new" }}>
-          <AgentReadiness items={readiness} conflicts={conflicts} />
+          <AgentReadiness items={readiness} conflicts={conflicts} waiting={waiting} />
           <Tabs
             label="What your agent knows"
             tabs={[
@@ -179,7 +186,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               { id: "website-documents", label: "Website & links", testId: "fold-documents", badge: { count: changeList.length, tone: "new" } },
               { id: "prices-facilities", label: "Prices & facilities", testId: "fold-offerings" },
               { id: "orders", label: "Orders", testId: "fold-orders" },
-              { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: { count: faqs.length, tone: "total" } },
+              { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: waiting ? { count: waiting, tone: "new" } : { count: faqs.length, tone: "total" } },
             ]}
           >
             {/* About: the description, hours and address (one save), then the buttons customers tap. */}
@@ -192,6 +199,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 </p>
                 <WaysEditor initial={ways} />
               </div>
+              <div id="customer-only" className="scroll-mt-40"><details className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Customer-only information</summary><div className="pt-3"><BusinessInfoForm mode="customers" customers={info.customers ?? ""} /></div></details></div>
               <Link href={`/u/${agent.handle}`} target="_blank" className="block text-sm text-accent underline">See your public page</Link>
             </section>
             <section className={BODY} aria-label="Website and documents">
@@ -224,7 +232,6 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Website updates</h3><ActionButton action={clearSiteChangesAction} label="Clear" /></div>
                 <ul>{changeList.map((change) => <li key={change.id} className="py-2 text-sm" data-testid="site-change">{change.text}<span className="block text-xs text-muted">{dayBucket(change.created_at)}</span></li>)}</ul>
               </div>}
-              <details className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Customer-only information</summary><div className="pt-3"><BusinessInfoForm mode="customers" customers={info.customers ?? ""} /></div></details>
             </section>
             <section className={BODY} aria-label="Prices and facilities">
               {/* Prices right here (read from your menu, price list or website; tap one to change it); facilities on their own page. */}
@@ -257,6 +264,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               />
             </section>
             <section className={BODY} aria-label="Questions and answers">
+              <GapsSection gaps={gaps} />
               <p className="hint">Your approved reusable answers. General answers from your team are added here only when you choose to publish them.</p>
               <QuestionsAnswers faqs={faqs} />
             </section>
