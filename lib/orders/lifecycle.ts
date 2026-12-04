@@ -404,6 +404,26 @@ export async function warnLateOrders(now = new Date(), /** One business only (te
   return n;
 }
 
+/** How long before the deadline the business is reminded to accept. */
+export const REMIND_BEFORE_MS = 5 * 60_000;
+
+/** Paid orders with 5 minutes left to accept: the business is reminded (a pinned notification and an alert), once. */
+export async function remindUnaccepted(now = new Date(), /** One business only (tests). */ only?: string): Promise<number> {
+  const db = adminClient();
+  let query = db.from("orders").select("*").eq("status", "paid").is("reminded_at", null)
+    .gt("accept_by", now.toISOString()).lte("accept_by", new Date(now.getTime() + REMIND_BEFORE_MS).toISOString());
+  if (only) query = query.eq("business_agent_id", only);
+  const { data } = await query.limit(50);
+  let n = 0;
+  for (const o of (data ?? []) as unknown as OrderRow[]) {
+    const { data: claimed } = await db.from("orders").update({ reminded_at: now.toISOString() }).eq("id", o.id).is("reminded_at", null).select("id").maybeSingle();
+    if (!claimed) continue;
+    await announce(o, "accept_reminder");
+    n++;
+  }
+  return n;
+}
+
 /** Closed, paid orders whose refund didn't go through yet: try again. */
 export async function retryRefunds(): Promise<number> {
   const { data } = await adminClient().from("orders").select("*").in("status", ["declined", "cancelled", "expired"]).not("payment_intent_id", "is", null).is("refunded_at", null).limit(50);

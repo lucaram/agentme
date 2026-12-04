@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: process.env.AGENTME_TEST_DIST_DIR ? "tsconfig.case7.json" : "tsconfig.json" },
   // Realtime screens must not replay stale database reads after a development hot reload.
   experimental: { serverComponentsHmrCache: false, proxyClientMaxBodySize: "20mb" },
+  // The service worker (device alerts): always the latest, and only scripts from this site.
+  async headers() {
+    return [{ source: "/sw.js", headers: [
+      { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+      { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+      { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+    ] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

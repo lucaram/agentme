@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { jobAction, jobCardAction } from "../../orders/actions";
 import type { JobCard as Job } from "@/lib/orders/jobs";
+import { DeviceAlerts } from "@/components/alerts/DeviceAlerts";
 
 const ARRIVE = [10, 20, 30, 45, 60];
 
@@ -80,6 +81,7 @@ export function JobCard({ orderId }: { orderId: string }) {
         <button type="button" className="btn-primary" disabled={pending} onClick={() => act("delivered")} data-testid="job-delivered">Delivered</button>
       )}
       {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+      {job.status === "offered" && <DeviceAlerts />}
     </div>
   );
 }
