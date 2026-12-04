@@ -40,10 +40,8 @@ export default async function GroupsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">Groups</h1>
-          <p className="text-xs text-muted">Private chats with people you know. Admins manage members and settings.</p>
         </div>
       </div>
-      <p className="text-xs text-muted">Group invitations are in <Link href="/chats" className="text-accent underline">My Agent</Link>.</p>
       <Notices area="groups" />
       <CreateGroupForm contacts={people} avatars={GROUP_AVATARS} />
 
