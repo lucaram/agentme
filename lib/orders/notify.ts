@@ -16,7 +16,7 @@ import type { OrderRow } from "./lifecycle";
  * notification that opens its topic. Never fails the step it reports on.
  */
 export type OrderEvent = "paid" | "accepted" | "declined" | "ready" | "collected" | "expired" | "cancelled_by_customer" | "cancelled_unpaid" | "unpaid" | "refunded_mismatch"
-  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired" | "late_business" | "late_customer";
+  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired" | "late_business" | "late_customer" | "courier_booked";
 
 type Order = Pick<OrderRow, "id" | "status" | "buyer_user_id" | "buyer_agent_id" | "business_agent_id" | "total_amount" | "currency" | "reason" | "shared" | "fulfilment" | "lines" | "accept_by" | "payment_intent_id">;
 
@@ -69,6 +69,7 @@ export async function announce(order: Order, event: OrderEvent) {
     const proposed = order.fulfilment.proposed ? timesLabel(whenOf(order.fulfilment.proposed)!, settings.timezone, now) : "";
     const confirmBy = order.accept_by ? new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(order.accept_by)) : "";
     const who = order.shared.name ?? "The customer";
+    const courier = order.fulfilment.courier;
     const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
     // The business: a topic of its own for a paid order, with the card to act on it.
@@ -107,12 +108,15 @@ export async function announce(order: Order, event: OrderEvent) {
       new_time_declined: `↩️ OK, I've cancelled your order with ${at}. You've been refunded ${money(order)} in full.`,
       new_time_expired: `↩️ You didn't confirm ${at}'s new time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
       ready: delivery
-        ? `🛵 Your order from ${at} is on its way${order.fulfilment.eta && order.fulfilment.eta_minutes ? `: arriving in about ${order.fulfilment.eta_minutes} minutes (around ${clock(order.fulfilment.eta)})` : ""}.`
+        ? `🛵 Your order from ${at} is on its way${courier && !courier.own ? ` with ${courier.name}` : ""}${order.fulfilment.eta && order.fulfilment.eta_minutes ? `: arriving in about ${order.fulfilment.eta_minutes} minutes (around ${clock(order.fulfilment.eta)})` : ""}.${courier?.tracking_url ? " You can track it below." : ""}`
         : `✅ Your order from ${at} is ready to collect.`,
       collected: delivery ? `🏠 Your order was delivered. Enjoy!` : `🛍️ Your order was collected. Enjoy!`,
       declined: `↩️ ${at} couldn't take your order${order.reason ? `: "${order.reason}"` : ""}. You've been refunded ${money(order)} in full.`,
       expired: `↩️ ${at} didn't answer in time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
       unpaid: `The payment wasn't finished, so nothing was ordered from ${at}.`,
+      courier_booked: courier && !courier.own
+        ? `🛵 ${at} has booked ${courier.name} to deliver your order.${courier.tracking_url ? " You can track it below." : ""}`
+        : `🛵 ${at} is delivering your order with its own staff. You can track it below.`,
       late_customer: delivery
         ? (order.status === "ready" ? `⏰ Sorry, your order from ${at} is taking longer than expected. It's on its way, and I've let them know.` : `⏰ Sorry, your order from ${at} is running late: it was due ${t}. I've let them know. You can also message them in your chat with ${at}.`)
         : `⏰ Sorry, your order from ${at} isn't ready yet: it was due ${t}. I've let them know.`,
@@ -122,7 +126,7 @@ export async function announce(order: Order, event: OrderEvent) {
     if (text && order.buyer_user_id && order.buyer_agent_id) {
       const conversation = await getOrCreateMyAgentConversation(order.buyer_user_id);
       const { data: own } = await db.from("agent_threads").select("id").eq("order_id", order.id).eq("owner_id", order.buyer_user_id).maybeSingle();
-      await postMessage({ conversationId: conversation.id, from: "agent", agentId: order.buyer_agent_id, content: text, metadata: { kind: "order_update", order_id: order.id, event }, threadId: own?.id });
+      await postMessage({ conversationId: conversation.id, from: "agent", agentId: order.buyer_agent_id, content: text, metadata: { kind: "order_update", order_id: order.id, event, ...((event === "courier_booked" || event === "ready") && courier?.tracking_url ? { tracking_url: courier.tracking_url } : {}) }, threadId: own?.id });
     }
 
     // The business: a note in its topic when the customer (or the clock) closed the order, and a notification

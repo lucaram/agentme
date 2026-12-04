@@ -12,6 +12,7 @@ import { approvalOptions, approveMandate, createMandate } from "@/lib/mandates/s
 import { publicCatalog } from "@/lib/ordering/store";
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
 import { roomFor } from "@/lib/ordering/capacity";
+import { siteOf } from "@/lib/ordering/courier";
 import { LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, timesLabel, whenLabel, whenOf } from "@/lib/ordering/eta";
 import { orderingOf } from "@/lib/ordering/store";
 import { addressLine, deliveryLine, districtOf, sharedAddress } from "@/lib/ordering/delivery";
@@ -140,6 +141,8 @@ export type OrderCard = {
   proposed: { label: string; later: number } | null;
   /** A delivery on its way: arriving around ("19:52"), if the business said. */
   eta_label: string | null;
+  /** A delivery's courier: own staff or a service, and where to track it (with its site, so customers see where the link goes). */
+  courier: { own: boolean; name: string; tracking_url: string | null; tracking_site: string | null } | null;
   /** For the business: new orders take longer for a while (busy mode). */
   busy: { extra: number; until: string } | null;
   currency: string; total: number; lines: { title: string; quantity: number; amount: number }[];
@@ -182,6 +185,7 @@ export async function orderCardAction(orderId: string): Promise<OrderCard | Fail
     proposed: proposed ? { label: timesLabel(proposed, tz, now), later: proposed.later ?? 0 } : null,
     eta_label: order.fulfilment.eta ? new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(order.fulfilment.eta)) : null,
     busy: side === "business" ? settings.busy : null,
+    courier: order.fulfilment.courier ? { own: order.fulfilment.courier.own, name: order.fulfilment.courier.name, tracking_url: order.fulfilment.courier.tracking_url ?? null, tracking_site: order.fulfilment.courier.tracking_url ? siteOf(order.fulfilment.courier.tracking_url) : null } : null,
     currency: order.currency, total: order.total_amount, lines: order.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: l.unit_amount * l.quantity })),
     paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,
     delivery: delivery ? { district: order.fulfilment.district ?? null, address: a ? addressLine(a) : null, phone: order.shared.phone ?? null, instructions: a?.instructions || null, removed: Boolean(order.personal_removed_at) } : null,

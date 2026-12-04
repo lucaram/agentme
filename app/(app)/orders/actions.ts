@@ -6,7 +6,7 @@ import { requireAgent } from "@/lib/auth";
 import { adminClient } from "@/lib/supabase/admin";
 import { orderingOf } from "@/lib/ordering/store";
 import { startOfNextDay } from "@/lib/ordering/pickup";
-import { acceptOrder, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady } from "@/lib/orders/lifecycle";
+import { acceptOrder, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady, setCourier } from "@/lib/orders/lifecycle";
 
 /** How long busy mode lasts. */
 const BUSY_FOR_MS = 60 * 60_000;
@@ -33,13 +33,14 @@ export async function confirmNewTimeAction(orderId: string): Promise<{ error?: s
  * The business (anyone working for it) moves an order on: accept (for the time planned, or `minutes`
  * later), decline (refunded), ready (a delivery: out, arriving in about `minutes`), collected.
  */
-export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected", reason = "", minutes = 0): Promise<{ error?: string }> {
+export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected" | "courier", reason = "", minutes = 0, courier?: { own?: boolean; name?: string; tracking_url?: string }): Promise<{ error?: string }> {
   const { agent } = await requireAgent();
   if (agent.type !== "business" || !z.uuid().safeParse(orderId).success) return { error: "Not found." };
   const result =
     step === "accept" ? await acceptOrder(orderId, agent.id, Number(minutes) || 0)
     : step === "decline" ? await declineOrder(orderId, agent.id, String(reason ?? ""))
-    : step === "ready" ? await markReady(orderId, agent.id, Number(minutes) || 0)
+    : step === "ready" ? await markReady(orderId, agent.id, Number(minutes) || 0, courier ? { own: Boolean(courier.own), name: String(courier.name ?? ""), tracking_url: String(courier.tracking_url ?? "") } : undefined)
+    : step === "courier" ? await setCourier(orderId, agent.id, { own: Boolean(courier?.own), name: String(courier?.name ?? ""), tracking_url: String(courier?.tracking_url ?? "") })
     : step === "collected" ? await markCollected(orderId, agent.id)
     : { error: "Not found." };
   revalidatePath(`/orders/${orderId}`);
