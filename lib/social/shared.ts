@@ -1,6 +1,7 @@
 import "server-only";
 import { hideIfReportsAgree } from "./moderation-server";
 import { adminClient } from "@/lib/supabase/admin";
+import { sendPush } from "@/lib/push/server";
 import { env } from "@/lib/env";
 import { randomToken } from "@/lib/people/crypto";
 import { accountRestricted } from "@/lib/moderation/accounts";
@@ -178,6 +179,9 @@ export async function notify(
     const { error } = await adminClient().from("notices").insert(rows.slice(i, i + 500));
     if (error) console.error("notification not saved", area, opts.kind ?? "info", error.message);
   }
+  // What a business can't miss (a new order to accept, a courier job, 5 minutes left): also on the
+  // devices its people turned alerts on for, even with AGENTME closed.
+  if (area === "business" && opts.needsAction) await sendPush(rows.map((r) => r.user_id), { title: "AGENTME", body: text, url: link, tag: link ?? undefined });
 }
 
 /** "N days ago" as an ISO timestamp (kept out of components: reading the clock isn't pure). */

@@ -12,6 +12,7 @@ import { identityNotificationState } from "@/lib/identities";
 import { switchIdentityAction } from "./identity-actions";
 import { DeliveryTracker } from "@/components/chat/DeliveryTracker";
 import { MentionNotifications, MentionsButton } from "@/components/chat/MentionNotifications";
+import { OrderAlarm } from "@/components/alerts/OrderAlarm";
 import { SetupInvitation } from "@/components/onboarding/SetupInvitation";
 import { PresenceProvider } from "@/components/presence/PresenceProvider";
 import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard";
@@ -45,6 +46,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <DeliveryTracker key={user.id} userId={user.id} />
       <BusinessSessionGuard actorId={user.actorId ?? user.id} userId={user.id} role={user.businessRole ?? null} />
       <MentionNotifications key={`mentions-${user.id}`} userId={user.id} />
+      <OrderAlarm key={`order-alarm-${user.id}`} />
       <header className="sticky top-0 z-10 border-b border-border bg-background/90 px-4 pt-3 backdrop-blur">
         <div className="flex items-center justify-between">
           {/* Personal ⇄ businesses you manage: each its own chats, contacts and inbox. */}

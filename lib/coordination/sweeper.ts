@@ -13,7 +13,7 @@ import { nudgeInactiveModerators, sendDigests } from "@/lib/social/digest";
 import { expireGroupInvites } from "@/lib/social/groups";
 import { expireUnansweredJobs } from "@/lib/orders/jobs";
 import { adminClient } from "@/lib/supabase/admin";
-import { expireUnaccepted, expireUnconfirmedTimes, removeOldDeliveryDetails, retryRefunds, warnLateOrders } from "@/lib/orders/lifecycle";
+import { expireUnaccepted, expireUnconfirmedTimes, remindUnaccepted, removeOldDeliveryDetails, retryRefunds, warnLateOrders } from "@/lib/orders/lifecycle";
 
 const SWEEP_EVERY_MS = 30_000;
 const PRUNE_EVERY_MS = 15 * 60_000;
@@ -58,6 +58,7 @@ const MAINTENANCE: readonly (readonly [string, () => Promise<unknown>])[] = [
 export async function sweepNow(): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
     ["interrupted plans resumed", recoverStuckTasks],
+    ["accept reminders (5 minutes left)", () => remindUnaccepted()],
     ["unaccepted orders refunded", expireUnaccepted],
     ["unconfirmed new times refunded", expireUnconfirmedTimes],
     ["courier jobs not answered", () => expireUnansweredJobs()],

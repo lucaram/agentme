@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
 import { PauseOrders } from "@/components/business/PauseOrders";
+import { DeviceAlerts } from "@/components/alerts/DeviceAlerts";
 import { SectionLink } from "@/components/SectionLink";
 import { NOTICE_CHOICES, suggestedNotice } from "@/lib/ordering/eta";
 import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
@@ -132,6 +133,7 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
         <h3 className="font-medium">Take orders through your agent</h3>
         <span className={`rounded-full px-2 py-0.5 text-xs ${settings.enabled && !pausedUntil ? "bg-accent text-white dark:text-black" : "bg-accent-soft"}`} data-testid="ordering-status">{settings.enabled ? (pausedUntil ? "Paused" : "Taking orders") : `${[steps.payments, steps.menu, steps.how].filter(Boolean).length} of 3 done`}</span>
       </div>
+      {settings.enabled && <DeviceAlerts />}
       {settings.enabled && <PauseOrders pausedUntil={pausedUntil} busy={busy} />}
       {tips.map((t) => (
         <div key={t.key} className="rounded-xl border border-border p-3 text-sm" data-testid="learned-time">
