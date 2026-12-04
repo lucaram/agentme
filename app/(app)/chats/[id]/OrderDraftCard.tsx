@@ -71,7 +71,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
               <select className="input text-sm" value={addressId} onChange={(e) => setAddressId(e.target.value)} disabled={pending} data-testid="order-address">
                 {draft.addresses.map((a) => <option key={a.id} value={a.id} disabled={!a.in_area}>{a.label} · {a.line}{a.in_area ? "" : " (outside their area)"}</option>)}
               </select>
-              <Link href="/settings/addresses" className="mt-1 inline-block text-accent underline">My addresses</Link>
+              <Link href="/settings/orders#addresses" className="mt-1 inline-block text-accent underline">Your addresses</Link>
             </label>
           )}
           <p className="text-xs text-muted" data-testid="order-sharing">
@@ -82,7 +82,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
           </p>
           <label className="flex items-start gap-2 text-xs">
             <input type="checkbox" className="mt-0.5" checked={offers} onChange={(e) => setOffers(e.target.checked)} disabled={pending} data-testid="order-offers" />
-            <span>Let @{draft.business.handle} send me offers (you can stop any time in My addresses)</span>
+            <span>Let @{draft.business.handle} send me offers (you can stop any time in Settings → Orders & payments)</span>
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn-primary" disabled={pending || (delivery && !address?.in_area)} onClick={approve} data-testid="approve-order">{pending ? step ?? "Working…" : "Approve & pay"}</button>
@@ -96,7 +96,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
       )}
       {error && (
         <p className="text-xs text-danger" role="alert">
-          {error}{/passkey/i.test(error) && <> <Link href="/settings/passkeys" className="underline">Set up a passkey</Link></>}
+          {error}{/passkey/i.test(error) && <> <Link href="/settings/orders#passkeys" className="underline">Set up a passkey</Link></>}
           {/phone number/i.test(error) && <> <Link href="/settings/privacy" className="underline">Verify your phone</Link></>}
         </p>
       )}

@@ -205,14 +205,14 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
   let chosen: DraftAddress | undefined;
   if (way === "delivery") {
     const rows = await listAddresses(opts.buyer.owner_id);
-    if (!rows.length) return ask(`Where should ${at$} deliver it? Add your address in My addresses: it stays private, and a business gets it only inside an order you approve. Then tell me "done".`, { way, link: "/settings/addresses" });
+    if (!rows.length) return ask(`Where should ${at$} deliver it? Add your address in Settings → Orders & payments: it stays private, and a business gets it only inside an order you approve. Then tell me "done".`, { way, link: "/settings/orders#addresses" });
     addresses = rows.map((a) => ({ id: a.id, label: a.label, line: addressLine(a), in_area: s.delivery_areas.includes(districtOf(a.postcode) ?? "") }));
     chosen = addresses.find((a) => a.in_area);
     if (!chosen) {
       const first = rows[0];
       return ask(
         `${at$} delivers only to ${list(s.delivery_areas)}: ${first.label} (${first.postcode}) is outside that.${s.pickup ? " Would you like to pick it up instead? If so, when?" : ""}`,
-        s.pickup ? { way: "pickup" } : { way, link: "/settings/addresses" },
+        s.pickup ? { way: "pickup" } : { way, link: "/settings/orders#addresses" },
       );
     }
   }

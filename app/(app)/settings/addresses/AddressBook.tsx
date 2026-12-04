@@ -9,7 +9,8 @@ type Address = { id: string; label: string; line: string; phone: string; instruc
 type Offer = { businessAgentId: string; name: string; handle: string; grantedAt: string };
 const EMPTY = { label: "Home", line1: "", line2: "", city: "", postcode: "", phone: "", instructions: "" };
 
-export function AddressBook({ addresses, offers }: { addresses: Address[]; offers: Offer[] }) {
+/** Your delivery addresses, and the businesses you let send you offers: `part` shows one of them (both by default). */
+export function AddressBook({ addresses, offers, part = "both" }: { addresses: Address[]; offers: Offer[]; part?: "addresses" | "offers" | "both" }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -30,7 +31,7 @@ export function AddressBook({ addresses, offers }: { addresses: Address[]; offer
 
   return (
     <div className="space-y-5" data-testid="addresses">
-      <section className="space-y-2" aria-label="Addresses">
+      {part !== "offers" && <section className="space-y-2" aria-label="Addresses">
         {addresses.length > 0 && (
           <ul className="divide-y divide-border rounded-xl border border-border">
             {addresses.map((a) => (
@@ -74,10 +75,10 @@ export function AddressBook({ addresses, offers }: { addresses: Address[]; offer
           <button type="button" className="btn-ghost" onClick={() => { setMessage(null); setAdding(true); }} data-testid="add-address">+ Add an address</button>
         )}
         {message && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
-      </section>
+      </section>}
 
-      <section className="space-y-2" aria-label="Offers" data-testid="offers">
-        <h2 className="font-medium">Offers</h2>
+      {part !== "addresses" && <section className="space-y-2" aria-label="Offers" data-testid="offers">
+        {part === "both" && <h2 className="font-medium">Offers</h2>}
         {!offers.length ? (
           <p className="text-sm text-muted">No business can send you offers. You can allow one when you order from it (it&apos;s always unticked to start with).</p>
         ) : (
@@ -90,7 +91,8 @@ export function AddressBook({ addresses, offers }: { addresses: Address[]; offer
             ))}
           </ul>
         )}
-      </section>
+        {part === "offers" && message && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
+      </section>}
     </div>
   );
 }
