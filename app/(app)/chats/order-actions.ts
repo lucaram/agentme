@@ -143,6 +143,8 @@ export type OrderCard = {
   eta_label: string | null;
   /** A delivery's courier: own staff or a service, and where to track it (with its site, so customers see where the link goes). */
   courier: { own: boolean; name: string; tracking_url: string | null; tracking_site: string | null } | null;
+  /** For the business: the job offered to its courier partner, and how long they have left to answer. */
+  job: { partner: string; status: string; answer_by: string } | null;
   /** For the business: new orders take longer for a while (busy mode). */
   busy: { extra: number; until: string } | null;
   currency: string; total: number; lines: { title: string; quantity: number; amount: number }[];
@@ -185,6 +187,7 @@ export async function orderCardAction(orderId: string): Promise<OrderCard | Fail
     proposed: proposed ? { label: timesLabel(proposed, tz, now), later: proposed.later ?? 0 } : null,
     eta_label: order.fulfilment.eta ? new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(order.fulfilment.eta)) : null,
     busy: side === "business" ? settings.busy : null,
+    job: side === "business" && order.fulfilment.job ? { partner: (await adminClient().from("agents").select("display_name").eq("id", order.fulfilment.job.partner_id).maybeSingle()).data?.display_name ?? "Your courier partner", status: order.fulfilment.job.status, answer_by: order.fulfilment.job.answer_by } : null,
     courier: order.fulfilment.courier ? { own: order.fulfilment.courier.own, name: order.fulfilment.courier.name, tracking_url: order.fulfilment.courier.tracking_url ?? null, tracking_site: order.fulfilment.courier.tracking_url ? siteOf(order.fulfilment.courier.tracking_url) : null } : null,
     currency: order.currency, total: order.total_amount, lines: order.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: l.unit_amount * l.quantity })),
     paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,

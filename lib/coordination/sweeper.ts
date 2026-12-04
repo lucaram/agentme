@@ -11,6 +11,7 @@ import { pruneAnswerLog } from "@/lib/business/answer-log";
 import { pruneChatAttachments } from "@/lib/chat/files";
 import { nudgeInactiveModerators, sendDigests } from "@/lib/social/digest";
 import { expireGroupInvites } from "@/lib/social/groups";
+import { expireUnansweredJobs } from "@/lib/orders/jobs";
 import { expireUnaccepted, expireUnconfirmedTimes, removeOldDeliveryDetails, retryRefunds, warnLateOrders } from "@/lib/orders/lifecycle";
 
 const SWEEP_EVERY_MS = 30_000;
@@ -88,6 +89,9 @@ export function startSweeper() {
       // A later time the customer didn't OK within 15 minutes: refunded too.
       const unconfirmed = await expireUnconfirmedTimes().catch(() => 0);
       if (unconfirmed) console.log(`[agentme] refunded ${unconfirmed} order(s) whose new time wasn't confirmed`);
+      // Courier jobs not answered in 10 minutes: the business is told at once.
+      const missedJobs = await expireUnansweredJobs().catch(() => 0);
+      if (missedJobs) console.log(`[agentme] ${missedJobs} courier job(s) not answered in time`);
       // Orders running late: the business is reminded, the customer told (once each).
       const late = await warnLateOrders().catch(() => 0);
       if (late) console.log(`[agentme] sent ${late} late-order warning(s)`);

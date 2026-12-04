@@ -46,6 +46,27 @@ export async function courierReadAction(messageId: string, choice: "apply" | "di
   return {};
 }
 
+/** A courier partner's job: accept or decline it, picked up (arriving in about `minutes`), delivered. */
+export async function jobAction(orderId: string, step: "accept" | "decline" | "picked_up" | "delivered", minutes = 0): Promise<{ error?: string }> {
+  const { agent } = await requireAgent();
+  if (agent.type !== "business" || !z.uuid().safeParse(orderId).success) return { error: "Not found." };
+  const jobs = await import("@/lib/orders/jobs");
+  const result =
+    step === "accept" || step === "decline" ? await jobs.answerJob(orderId, agent.id, step === "accept")
+    : step === "picked_up" ? await jobs.jobPickedUp(orderId, agent.id, Number(minutes) || 0)
+    : step === "delivered" ? await jobs.jobDelivered(orderId, agent.id)
+    : { error: "Not found." };
+  revalidatePath("/chats", "layout");
+  return result;
+}
+
+/** The job card, for the courier it was offered to. */
+export async function jobCardAction(orderId: string): Promise<import("@/lib/orders/jobs").JobCard | { error: string }> {
+  const { agent } = await requireAgent();
+  if (!z.uuid().safeParse(orderId).success) return { error: "Not found." };
+  return (await (await import("@/lib/orders/jobs")).jobCard(orderId, agent.id)) ?? { error: "Not found." };
+}
+
 /** The customer OKs the business's later time: the order goes ahead for it. */
 export async function confirmNewTimeAction(orderId: string): Promise<{ error?: string }> {
   const { user } = await requireAgent();
