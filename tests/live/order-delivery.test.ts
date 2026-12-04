@@ -135,20 +135,20 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
     expect(meta(m).way).toBe("pickup");
   });
 
-  it("delivery to an address in the area: the time, the minimum for delivery, then a card with the fee and the address", async () => {
+  it("delivery to an address in the area: the minimum for delivery, then a card (as soon as possible: a 15-minute window) with the fee and the address", async () => {
     await addAddress("Work", "SW1A 1AA");
     await say(`deliver a tiramisu from ${at} at 13:30`);
     expect((await last()).content).toBe(`${at}'s minimum for delivery is £15.00. Would you like to add something?`);
 
     await say(`deliver 2 margherita 12-inch from ${at}`);
-    expect((await last()).content).toBe("What time do you want it delivered?");
-    await say("at 13:30");
     card = await last();
     expect(meta(card)).toMatchObject({
-      kind: "order_draft", way: "delivery", delivery_fee: 250, total: 1950, address_id: addresses.Work,
+      kind: "order_draft", way: "delivery", asap: true, delivery_fee: 250, total: 1950, address_id: addresses.Work,
       lines: [{ title: "Margherita (12-inch)", quantity: 2, unit_amount: 850 }],
       addresses: [{ id: addresses.Home, label: "Home", in_area: false }, { id: addresses.Work, label: "Work", in_area: true }],
     });
+    expect(String(meta(card).at_label)).toMatch(/^as soon as possible \(around \d\d:\d\d–\d\d:\d\d\)$/);
+    expect(Date.parse(String(meta(card).until)) - Date.parse(String(meta(card).at))).toBe(15 * 60_000);
     expect(card.content).toBe(`🛒 Your order from Trattoria Sole: £19.50, delivered ${meta(card).at_label} to Work. Approve it with your passkey and pay, and I'll send it to ${at}.`);
   });
 
@@ -160,7 +160,7 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
     if ("error" in prepared) throw new Error(prepared.error);
     const mandate = (await f.db.from("mandates").select("contents").eq("id", prepared.mandateId).single()).data!.contents as Record<string, unknown>;
     expect(mandate).toMatchObject({
-      total_amount: 1950, fulfilment: { type: "delivery", district: "SW1A" },
+      total_amount: 1950, fulfilment: { type: "delivery", district: "SW1A", asap: true, until: expect.any(String) },
       shared: { name: "Luca", phone: "+44 7700 900123", address: { line1: "1 Work Street", line2: "", city: "London", postcode: "SW1A 1AA", instructions: "Reception desk" }, offers: true },
       line_items: [{ title: "Margherita (12-inch)", quantity: 2 }, { title: "Delivery", quantity: 1, unit_amount: 250 }],
     });
@@ -180,7 +180,7 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
     const userId = f.luca.agent.owner_id;
     const mandate = buildCartMandate({
       orderId: crypto.randomUUID(), merchant: { agent_id: f.business.agent.id, handle: f.business.agent.handle, name: "Trattoria Sole" }, buyer: { agent_id: f.luca.agent.id }, currency: "GBP",
-      lines: draft.lines, fulfilment: { type: "delivery", at: draft.at, district: "SW1A" },
+      lines: draft.lines, fulfilment: { type: "delivery", at: draft.at, asap: true, district: "SW1A" },
       shared: { name: "Luca", phone: "+44 7700 900123", address: { line1: "1 Work Street", line2: "", city: "London", postcode: "SW1A 1AA", instructions: "" } },
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
     });
@@ -208,7 +208,14 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
 
     const orders = await import("@/app/(app)/orders/actions");
     as(f.business.agent.id);
-    expect(await orders.businessOrderAction(orderId, "accept")).toEqual({});
+    // Running a little late: 15 minutes more is accepted, and Luca is told the new window.
+    const before = (await f.db.from("orders").select("fulfilment").eq("id", orderId).single()).data!.fulfilment as { at: string; until: string };
+    expect(await orders.businessOrderAction(orderId, "accept", "", 15)).toEqual({});
+    const after = (await f.db.from("orders").select("status, fulfilment").eq("id", orderId).single()).data!;
+    expect(after).toMatchObject({ status: "accepted", fulfilment: { later: 15, asap: true } });
+    const moved = after.fulfilment as { at: string; until: string };
+    expect([Date.parse(moved.at) - Date.parse(before.at), Date.parse(moved.until) - Date.parse(before.until)]).toEqual([15 * 60_000, 15 * 60_000]);
+    expect((await last()).content).toMatch(/^👍 @\S+ accepted your order\. They're running 15 minutes behind, so it'll now arrive \d\d:\d\d–\d\d:\d\d\. I'll tell you when it's on its way\.$/);
     expect(await orders.businessOrderAction(orderId, "ready")).toEqual({});
     const m = await last();
     expect(meta(m)).toMatchObject({ kind: "order_update", event: "ready" });

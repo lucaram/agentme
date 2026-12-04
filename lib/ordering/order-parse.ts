@@ -102,7 +102,8 @@ export function mockOrderParse(text: string, menu: MenuEntry[], today: string): 
     if (entries.length > 1 && !option) unclear.push({ said: title, codes: entries.map((e) => e.code) });
     else lines.push({ code: (option ?? entries[0]).code, quantity });
   }
-  const time = said.match(/\bat\s+(\d{1,2})[:.](\d{2})\b/);
+  // The time said last wins ("at 12:05" then "at 13:30").
+  const time = [...said.matchAll(/\bat\s+(\d{1,2})[:.](\d{2})\b/g)].at(-1);
   const notFound: string[] = [];
   if (ordering && !lines.length && !unclear.length) {
     // What they asked for: the request's thing ("…order chicken from @x") and every answer after it.

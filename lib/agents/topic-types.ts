@@ -11,7 +11,7 @@ export type TopicPage = z.infer<typeof TopicPage>;
 export type TopicSeed = Record<Exclude<TopicGroup, "older">, TopicPage | null>;
 export const TOPIC_LABELS: Record<string, string> = { awaiting_approval: "Approve to start", proposal_ready: "Plan ready for approval", running: "Working on it", waiting: "Waiting for answers", accepted: "Plan shared", completed: "Done", cancelled: "Cancelled", rejected: "Not going ahead", failed: "Couldn't finish",
   // Orders (see lib/orders/notify): where the order stands for this side.
-  order_paying: "Waiting for payment", order_waiting: "Paid · waiting for the business", order_to_accept: "New order · accept it", order_preparing: "Being prepared", order_ready: "Ready to collect", order_on_way: "Out for delivery",
+  order_paying: "Waiting for payment", order_waiting: "Paid · waiting for the business", order_to_accept: "New order · accept it", order_new_time: "New time · OK it", order_new_time_sent: "Waiting for the customer to OK the new time", order_preparing: "Being prepared", order_ready: "Ready to collect", order_on_way: "Out for delivery",
   order_collected: "Collected ✓", order_delivered: "Delivered ✓", order_refunded: "Refunded", order_declined: "Declined · refunded", order_cancelled: "Cancelled", order_missed: "Not accepted in time · refunded" };
 export function topicLabel(topic: Topic) { return TOPIC_LABELS[topic.task_status ?? ""] ?? (topic.kind === "updates" ? "Notes and requests from others" : null); }
 export function topicPageUrl(conversation: string, group: TopicView, query = "", asOf?: string, last?: Topic) {

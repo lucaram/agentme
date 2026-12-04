@@ -39,7 +39,10 @@ async function businessesCalled(name: string, selfId: string, among?: string[]):
   let query = adminClient().from("agents").select("id, handle, display_name, business_info").eq("type", "business").eq("guest", false).neq("id", selfId).or(filter);
   if (among) query = query.in("id", among.slice(0, 500));
   const { data } = await query.limit(among ? 500 : 30);
-  return businessesNamed(name, data ?? []).map((b) => ({ id: b.id, handle: b.handle, display_name: b.display_name, area: businessArea((b.business_info as { address?: string } | null)?.address) }));
+  return businessesNamed(name, data ?? [])
+    .map((b) => ({ id: b.id, handle: b.handle, display_name: b.display_name, area: businessArea((b.business_info as { address?: string } | null)?.address) }))
+    // Always in the same order (by name), so "the second" means the same one each time.
+    .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.handle.localeCompare(b.handle));
 }
 
 const described = (o: Option) => `@${o.handle} (${o.display_name}${o.area ? `, ${o.area}` : ""})`;

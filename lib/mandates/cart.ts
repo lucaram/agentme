@@ -20,7 +20,8 @@ export type CartMandateInput = {
   buyer: { agent_id: string | null };
   currency: string;
   lines: CartLine[];
-  fulfilment: { type: "pickup"; at: string } | { type: "delivery"; at: string; district: string } | { type: "test" };
+  /** When: from `at` (to `until`, a delivery's window); `asap` for "as soon as possible" (kept that soon from when it's paid). */
+  fulfilment: { type: "pickup"; at: string; asap?: boolean } | { type: "delivery"; at: string; until?: string; asap?: boolean; district: string } | { type: "test" };
   /**
    * What the business will receive about the person: the name (pickup); the name, address and a phone
    * number for this delivery; and whether they agreed to hear about offers (unticked unless they chose it).
