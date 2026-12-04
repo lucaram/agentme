@@ -19,3 +19,15 @@ describe("who's delivering an order", () => {
     expect(courierFrom(null)).toEqual({ error: "Say who's delivering it." });
   });
 });
+
+describe("reading a courier's message (the mock reader, no AI)", () => {
+  it("who, picked up, when and the link written in it", async () => {
+    const { mockCourierRead, linksIn } = await import("@/lib/ordering/courier");
+    expect(mockCourierRead("Your Deliveroo rider Sam has picked up the order. ETA 19:42. Track: https://deliveroo.co.uk/track/xyz.")).toEqual({
+      is_courier_update: true, service: "Deliveroo", own_staff: false, tracking_url: "https://deliveroo.co.uk/track/xyz", arrival_time: "19:42", arrives_in_minutes: 0, picked_up: true,
+    });
+    expect(mockCourierRead("Stuart courier booked, arriving in 15 mins")).toMatchObject({ service: "Stuart", arrives_in_minutes: 15, picked_up: false });
+    expect(mockCourierRead("What's our busiest day?").is_courier_update).toBe(false);
+    expect(linksIn("see (https://t.uber.com/a?b=1), or http://x.com")).toEqual(["https://t.uber.com/a?b=1"]);
+  });
+});

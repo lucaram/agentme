@@ -6,7 +6,10 @@ import { requireAgent } from "@/lib/auth";
 import { adminClient } from "@/lib/supabase/admin";
 import { orderingOf } from "@/lib/ordering/store";
 import { startOfNextDay } from "@/lib/ordering/pickup";
-import { acceptOrder, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady, setCourier } from "@/lib/orders/lifecycle";
+import { acceptOrder, applyCourierUpdate, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady, setCourier } from "@/lib/orders/lifecycle";
+import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
+import { asJson } from "@/lib/data/json";
+import type { CourierProposal } from "@/lib/orders/courier-read";
 
 /** How long busy mode lasts. */
 const BUSY_FOR_MS = 60 * 60_000;
@@ -18,6 +21,29 @@ export async function cancelOrderAction(orderId: string): Promise<{ error?: stri
   const result = await cancelOrder(orderId, user.id);
   revalidatePath(`/orders/${orderId}`);
   return result;
+}
+
+/**
+ * What the agent read from a courier's message: "Yes, tell the customer" applies it (who's delivering,
+ * the tracking link, the arrival time, picked up), "Not right" sets it aside. Once: claimed first.
+ */
+export async function courierReadAction(messageId: string, choice: "apply" | "dismiss"): Promise<{ error?: string }> {
+  const { user } = await requireAgent();
+  if (!z.uuid().safeParse(messageId).success || (choice !== "apply" && choice !== "dismiss")) return { error: "Not found." };
+  const db = adminClient();
+  const own = await getOrCreateMyAgentConversation(user.id);
+  const { data: m } = await db.from("messages").select("id, conversation_id, sender_agent_id, metadata").eq("id", messageId).maybeSingle();
+  const p = m?.metadata as CourierProposal | undefined;
+  if (!m || m.conversation_id !== own.id || !m.sender_agent_id || p?.kind !== "courier_read") return { error: "Not found." };
+  const status = choice === "apply" ? "applied" : "dismissed";
+  const { data: claimed } = await db.from("messages").update({ metadata: asJson({ ...p, status }) }).eq("id", m.id).eq("metadata->>status", "proposed").select("id").maybeSingle();
+  if (!claimed) return { error: "This was already answered." };
+  if (choice === "apply") {
+    const r = await applyCourierUpdate(p.order_id, m.sender_agent_id, { courier: p.courier, eta: p.eta, pickedUp: p.picked_up });
+    if (r.error) { await db.from("messages").update({ metadata: asJson({ ...p, status: "proposed" }) }).eq("id", m.id); return r; }
+  }
+  revalidatePath("/chats", "layout");
+  return {};
 }
 
 /** The customer OKs the business's later time: the order goes ahead for it. */

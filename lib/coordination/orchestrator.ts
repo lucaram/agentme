@@ -1,4 +1,5 @@
 import "server-only";
+import { readCourierUpdate } from "@/lib/orders/courier-read";
 import { adminClient } from "@/lib/supabase/admin";
 import { currentBusinessActor } from "@/lib/business/actor-context";
 import { createClient } from "@/lib/supabase/server";
@@ -90,6 +91,8 @@ export async function handleOwnerMessage(opts: {
   const files: OwnerFiles | null = earlier.length || fresh.length
     ? { notes: [...earlier.filter((e) => !fresh.some((f) => f.name === e.name)), ...fresh], attachments: attached.filter((f) => f.text === undefined).map((f) => ({ mediaType: f.mime, base64: f.body.toString("base64") })) }
     : null;
+  // A business's order topic: a courier's message (pasted or a screenshot) read into an update to confirm.
+  if (await readCourierUpdate({ userId, conversationId, text, attachments: files?.attachments ?? [] })) return;
   // A file with no words: your agent says what it read.
   if (!text.trim() && files) return replyToOwner(agent, userId, conversationId, "What is this?", undefined, opts.here, files);
   // The answer to an order question ("12-inch", "at 7:30"): the order asked about, completed.
