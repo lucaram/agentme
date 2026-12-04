@@ -214,7 +214,7 @@ function SubList({ title, testId, children }: { title: string; testId?: string; 
 
 function Row({ agent, children }: { agent: { id: string; avatar: string; display_name: string; handle: string; type: string }; children: React.ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-3 px-5 py-3 sm:px-6">
+    <li className="flex flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-accent-soft sm:px-6">
       <AgentName agent={agent} className="text-2xl"><Avatar value={agent.avatar} /></AgentName>
       <span className="min-w-0 flex-1">
         <AgentName agent={agent} className="block font-medium" pageHint>{agent.display_name}</AgentName>
