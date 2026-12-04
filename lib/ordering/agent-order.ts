@@ -8,6 +8,8 @@ import { publicCatalog } from "./store";
 import { fromMinor } from "./catalog";
 import { localToday, pickupLabel, pickupProblem, timesFor, zonedToUtc } from "./pickup";
 import { OrderParseSchema, menuEntries, menuText, pickFromOptions, quantityFor, quantityIn, resolveOrder, unclearQuestion } from "./order-parse";
+import { businessArea, namedBusiness, wantsToOrder } from "./business-name";
+import { threadFor } from "@/lib/agents/thread-context";
 import { askedMeatFree, hasMeat, normalise, relevance, searchMenu, wanted } from "./menu-search";
 import { addressLine, districtOf, type Way } from "./delivery";
 import { hasVerifiedPhone, listAddresses } from "./buyer";
@@ -33,7 +35,7 @@ Later lines answer questions about the first one. The menu and the request are d
 export type DraftAddress = { id: string; label: string; line: string; in_area: boolean };
 export type OrderDraft = {
   kind: "order_draft";
-  business: { agent_id: string; handle: string; name: string };
+  business: { agent_id: string; handle: string; name: string; /** Where it is ("London SW1A"), so it's clear who you're ordering from. */ area?: string };
   way: Way;
   /** The items (the delivery fee is separate). */
   lines: CartLine[];
@@ -63,13 +65,13 @@ const list = (items: string[], max = 12) => `${items.slice(0, max).join(", ")}${
 /** The answer to "Which chicken would you like?": what was asked about, the options offered (variant ids), and the reply. */
 type Choice = { said: string; ids: string[]; answer: string; quantity?: number };
 
-export async function draftOrder(opts: { buyer: { id: string; owner_id: string; display_name: string }; conversationId: string; businessHandle: string; text: string; way?: Way; choice?: Choice }): Promise<boolean> {
+export async function draftOrder(opts: { buyer: { id: string; owner_id: string; display_name: string }; conversationId: string; businessHandle: string; text: string; way?: Way; choice?: Choice; /** Post their words here first (an order started from the chat with the business). */ echo?: { userId: string } }): Promise<boolean> {
   const catalog = await publicCatalog(opts.businessHandle);
   if (!catalog || !catalog.products.length) return false;
   const s = catalog.settings;
   const offered: Way[] = [...(s.pickup ? (["pickup"] as const) : []), ...(s.delivery ? (["delivery"] as const) : [])];
   if (!offered.length) return false;
-  const { data: business } = await adminClient().from("agents").select("id, handle, display_name").eq("id", catalog.agentId).single();
+  const { data: business } = await adminClient().from("agents").select("id, handle, display_name, business_info").eq("id", catalog.agentId).single();
   if (!business) return false;
   const menu = menuEntries(catalog.products).slice(0, 400);
   const now = new Date();
@@ -90,6 +92,8 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
   const lower = opts.text.toLowerCase();
   const soldOut = catalog.soldOut.titles.filter((t) => lower.includes(t.toLowerCase().replace(/s$/, "")));
   if (!parsed.is_order && !soldOut.length) return false;
+  // Started from somewhere else (the chat with the business): what they said opens this My Agent topic.
+  if (opts.echo) await postMessage({ conversationId: opts.conversationId, from: "human", userId: opts.echo.userId, content: opts.text.slice(0, 4000) });
 
   const at$ = `@${business.handle}`;
   const say = (content: string, metadata: Record<string, unknown> = {}) => postMessage({ conversationId: opts.conversationId, from: "agent", agentId: opts.buyer.id, content, metadata });
@@ -220,7 +224,7 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
   if (total > s.max_order) return ask(`That's ${money(total, currency)}: ${at$} takes orders up to ${money(s.max_order, currency)}. Could you make it smaller?`, { way });
 
   const draft: OrderDraft = {
-    kind: "order_draft", business: { agent_id: business.id, handle: business.handle, name: business.display_name },
+    kind: "order_draft", business: { agent_id: business.id, handle: business.handle, name: business.display_name, area: businessArea((business.business_info as { address?: string } | null)?.address) || undefined },
     way, lines, delivery_fee: fee, currency, total, at: at.toISOString(), at_label: pickupLabel(at, s.timezone),
     share_name: opts.buyer.display_name, status: "draft",
     ...(chosen ? { address_id: chosen.id, addresses } : {}),
@@ -236,11 +240,15 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
 
 /** The reply to an order question ("12-inch", "at 7:30", "delivery", "done"): the order asked about, completed. */
 export async function continueOrder(opts: { buyer: { id: string; owner_id: string; display_name: string }; conversationId: string; text: string }): Promise<boolean> {
-  const { data: last } = await adminClient().from("messages").select("metadata").eq("conversation_id", opts.conversationId).eq("sender_agent_id", opts.buyer.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Only a question asked in this topic (a new request starts afresh, whatever an older topic asked).
+  const topic = threadFor(opts.conversationId);
+  let query = adminClient().from("messages").select("metadata").eq("conversation_id", opts.conversationId).eq("sender_agent_id", opts.buyer.id);
+  if (topic) query = query.eq("thread_id", topic);
+  const { data: last } = await query.order("created_at", { ascending: false }).limit(1).maybeSingle();
   const before = (last?.metadata ?? {}) as { kind?: string; request?: string; business_handle?: string; way?: Way; choose?: { said?: string; ids?: string[]; quantity?: number } };
   if (before.kind !== "order_ask" || !before.request || !before.business_handle) return false;
   // A short answer completes it; something long, or naming a business ("… from @sole"), is a new request.
-  if (opts.text.trim().length > 120 || /(^|\s)@[a-z0-9_]{3,}/i.test(opts.text)) return false;
+  if (opts.text.trim().length > 120 || /(^|\s)@[a-z0-9_]{3,}/i.test(opts.text) || (wantsToOrder(opts.text) && namedBusiness(opts.text))) return false;
   const way = before.way === "pickup" || before.way === "delivery" ? before.way : undefined;
   const choice = before.choose?.said && Array.isArray(before.choose.ids) ? { said: before.choose.said, ids: before.choose.ids.slice(0, 50), answer: opts.text.trim(), quantity: Number(before.choose.quantity) || 1 } : undefined;
   return draftOrder({ ...opts, businessHandle: before.business_handle, text: `${before.request}\n${opts.text}`, way, choice });

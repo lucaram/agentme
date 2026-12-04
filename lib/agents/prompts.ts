@@ -63,6 +63,15 @@ Rules:
 - Lines under "Prices" and "Facilities" in <business_info> end with where they come from, in brackets. When you answer from one, end your answer with that note, e.g. "(from menu.pdf, read 18 Nov)" or "(confirmed by the business)"; from several lines, give each different note once, at the end.
 - Keep answers to 1-3 sentences.`;
 
+/** A business that takes orders through AGENTME: its agent points customers to ordering (never "I can't take orders"). */
+export function businessFaqSystem(takesOrders: boolean): string {
+  if (!takesOrders) return BUSINESS_FAQ_SYSTEM;
+  return BUSINESS_FAQ_SYSTEM.replace(
+    "- You cannot see live availability and cannot take bookings, orders or payments: say so (needs_team false).",
+    "- You cannot see live availability or take bookings or payments yourself: say so (needs_team false).\n- This business takes orders through AGENTME. If someone wants to order, or asks whether they can, say yes: they just say what they'd like (here, or to their own agent in My Agent) and their own agent sets the order up for them to approve and pay. Never take the order yourself, and never say orders aren't possible (needs_team false).",
+  );
+}
+
 export const SITE_LEARN_SYSTEM = `You read the text of a business's own website (several pages; each starts with "Page: <address>") and write down what its customers might ask about, for the business's AI agent.
 Rules:
 - Copy facts exactly as the website gives them, in the website's language. Never add, guess or infer anything that isn't written there. Leave a field empty when the website doesn't say.

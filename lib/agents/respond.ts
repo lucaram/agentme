@@ -11,7 +11,8 @@ import {
   QuestionRequestSchema,
   type CoordinationReply,
 } from "@/lib/coordination/schemas";
-import { BUSINESS_FAQ_SYSTEM, COORDINATION_REPLY_SYSTEM, wrapUntrusted } from "./prompts";
+import { COORDINATION_REPLY_SYSTEM, businessFaqSystem, wrapUntrusted } from "./prompts";
+import { orderingOf } from "@/lib/ordering/store";
 import { matchTips } from "@/lib/people/askAround";
 import { businessKnowledge, type KnowledgeSource } from "@/lib/business/knowledge";
 import { citation } from "@/lib/business/learn";
@@ -258,7 +259,7 @@ ${offerings}` : knowledge.info;
   const raw = await llm().generateObject({
     purpose: "business_faq",
     tier: "fast",
-    system: BUSINESS_FAQ_SYSTEM,
+    system: businessFaqSystem((await orderingOf(recipient.id).catch(() => null))?.enabled ?? false),
     messages: [
       { role: "user", content: `<business_info>\n${info}\n</business_info>\n\n${websites}\n\n${wrapUntrusted("untrusted_question", trimmed)}` },
     ],
