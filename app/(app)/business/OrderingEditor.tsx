@@ -7,6 +7,7 @@ import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
 import { PauseOrders } from "@/components/business/PauseOrders";
 import { SectionLink } from "@/components/SectionLink";
+import { NOTICE_CHOICES, suggestedNotice } from "@/lib/ordering/eta";
 import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
@@ -19,7 +20,7 @@ type Settings = {
 };
 export type Payments = { configured: boolean; connected: boolean; ready: boolean; /** Disconnected before (reconnecting uses the same account). */ disconnected?: boolean; /** Only the Owner connects and disconnects Stripe. */ owner?: boolean };
 
-const NOTICE = [10, 15, 20, 30, 45, 60, 90, 120];
+const NOTICE = NOTICE_CHOICES;
 const CAPACITY = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
 const noticeLabel = (m: number) => (m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`);
 const open = (h: Hours) => DAYS.some((d) => h[d]?.length);
@@ -56,7 +57,7 @@ function HoursChoice({ name, same, sameLabel, sameSummary, onSame, hours, onHour
  * 3. How (pickup and delivery, following your opening hours unless you set different ones). "Start
  * taking orders" is ready when all three are; the rest is under More options.
  */
-export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null, busy = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null; busy?: { extra: number; until: string } | null }) {
+export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null, busy = null, learned = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null; busy?: { extra: number; until: string } | null; /** How long orders really take (see lib/orders/learned). */ learned?: { pickup: { minutes: number; orders: number } | null; delivery: { minutes: number; orders: number } | null } | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
@@ -72,6 +73,16 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
       if (r.error) failed?.();
       else router.refresh();
     });
+  // How long orders really take, when it's 10 minutes or more off what customers are told: one click to use it.
+  const tips = settings.enabled ? ([
+    settings.pickup && learned?.pickup ? { key: "notice_minutes" as const, text: "pickups are actually ready in about", actual: learned.pickup, set: settings.notice_minutes } : null,
+    settings.delivery && learned?.delivery ? { key: "delivery_notice_minutes" as const, text: "deliveries actually arrive in about", actual: learned.delivery, set: settings.delivery_notice_minutes } : null,
+  ].flatMap((t) => { const to = t ? suggestedNotice(t.actual.minutes, t.set) : null; return t && to ? [{ ...t, to }] : []; })) : [];
+  const applyLearned = (key: "notice_minutes" | "delivery_notice_minutes", value: number) => {
+    const next = { ...form, [key]: value };
+    setForm(next);
+    run(() => saveOrderingAction({ ...next, enabled: settings.enabled, delivery_areas: parseAreas(next.delivery_areas).areas }), () => "Saved: customers are now told the new time.");
+  };
   const save = (enabled = form.enabled) => {
     const areas = parseAreas(form.delivery_areas);
     if (areas.invalid.length) return setMessage({ ok: false, text: `These aren't postcode districts: ${areas.invalid.slice(0, 5).join(", ")}. Use the first half of a postcode, like SW1A or E1.` });
@@ -120,6 +131,12 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
         <span className={`rounded-full px-2 py-0.5 text-xs ${settings.enabled && !pausedUntil ? "bg-accent text-white dark:text-black" : "bg-accent-soft"}`} data-testid="ordering-status">{settings.enabled ? (pausedUntil ? "Paused" : "Taking orders") : `${[steps.payments, steps.menu, steps.how].filter(Boolean).length} of 3 done`}</span>
       </div>
       {settings.enabled && <PauseOrders pausedUntil={pausedUntil} busy={busy} />}
+      {tips.map((t) => (
+        <div key={t.key} className="rounded-xl border border-border p-3 text-sm" data-testid="learned-time">
+          <p>⏱ Your {t.text} <b>{t.actual.minutes} min</b> (from your last {t.actual.orders} &quot;as soon as possible&quot; orders), but customers are told {noticeLabel(t.set)}{t.actual.minutes > t.set ? ", so they're often waiting longer than promised" : ""}.</p>
+          <button type="button" className="btn-primary mt-2" disabled={pending} onClick={() => applyLearned(t.key, t.to)}>Tell customers {noticeLabel(t.to)}</button>
+        </div>
+      ))}
       <p className="hint">Customers order and pay through their agent; orders arrive in your My Agent, where you accept them.</p>
 
       <Step n={1} done={steps.payments} title="Payments" summary={!payments.configured ? "Payments aren't available on this AGENTME yet." : payments.ready ? "Stripe connected · customers pay when they order, straight to your Stripe account. AGENTME takes no fee." : payments.connected ? "Stripe needs a few more details before you can take payments." : "Every order is paid when it's placed, straight to your own Stripe account. AGENTME takes no fee."}>

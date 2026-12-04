@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asapWhen, fullLabel, isYes, later, refreshed, slotOf, soonestPossible, timesLabel, whenLabel, whenOf, windowAt, withRoom } from "@/lib/ordering/eta";
+import { asapWhen, fullLabel, isYes, lateness, later, refreshed, slotOf, soonestPossible, suggestedNotice, timesLabel, typicalMinutes, whenLabel, whenOf, windowAt, withRoom } from "@/lib/ordering/eta";
 import { timesFor } from "@/lib/ordering/pickup";
 
 const TZ = "Europe/London";
@@ -76,5 +76,40 @@ describe("when an order arrives", () => {
   it("hears a yes", () => {
     for (const yes of ["yes", "Yes please", "ok", "sure, then", "that's fine", "sounds good"]) expect(isYes(yes)).toBe(true);
     for (const no of ["no", "at 8pm instead", "can you make it 9?", "yes but make it 2 margheritas and a tiramisu and a coke please"]) expect(isYes(no)).toBe(false);
+  });
+});
+
+describe("late orders, and how long orders really take", () => {
+  const d = (type: string, status: string, f: Record<string, string> = {}) => ({ status, fulfilment: { type, at: "2026-12-04T19:30:00.000Z", ...(type === "delivery" ? { until: "2026-12-04T19:45:00.000Z" } : {}), ...f } });
+  const at = (hm: string) => new Date(`2026-12-04T${hm}:00Z`);
+  it("the business is reminded: a delivery not out 10 minutes before its window, a pickup not ready at its time", () => {
+    expect(lateness(d("delivery", "accepted"), at("19:19")).business).toBe(false);
+    expect(lateness(d("delivery", "accepted"), at("19:20")).business).toBe(true);
+    expect(lateness(d("delivery", "ready"), at("19:40")).business).toBe(false);
+    expect(lateness(d("pickup", "accepted"), at("19:29")).business).toBe(false);
+    expect(lateness(d("pickup", "accepted"), at("19:30")).business).toBe(true);
+  });
+  it("the customer is told 10 minutes after it was due (a delivery's window end, or the arrival time given)", () => {
+    expect(lateness(d("delivery", "accepted"), at("19:54")).customer).toBe(false);
+    expect(lateness(d("delivery", "accepted"), at("19:55")).customer).toBe(true);
+    expect(lateness(d("delivery", "ready", { eta: "2026-12-04T20:10:00.000Z" }), at("20:00")).customer).toBe(false);
+    expect(lateness(d("delivery", "ready", { eta: "2026-12-04T20:10:00.000Z" }), at("20:20")).customer).toBe(true);
+    expect(lateness(d("pickup", "accepted"), at("19:40")).customer).toBe(true);
+    // A pickup that's ready is waiting for the customer: not late.
+    expect(lateness(d("pickup", "ready"), at("21:00"))).toEqual({ business: false, customer: false });
+    expect(lateness(d("delivery", "collected"), at("21:00"))).toEqual({ business: false, customer: false });
+  });
+  it("the typical time: the median of 10 or more orders (odd ones left out), to the nearest 5 minutes", () => {
+    expect(typicalMinutes([30, 31, 33, 35, 36, 38, 40, 41, 44])).toBeNull();
+    expect(typicalMinutes([30, 31, 33, 35, 36, 38, 40, 41, 44, 50, 900, -3])).toEqual({ minutes: 35, orders: 10 });
+    expect(typicalMinutes(Array(12).fill(12))).toEqual({ minutes: 10, orders: 12 });
+  });
+  it("suggests only a real difference (10 minutes or more), as one of the choices", () => {
+    expect(suggestedNotice(38, 30)).toBeNull();
+    expect(suggestedNotice(40, 30)).toBe(40);
+    expect(suggestedNotice(35, 20)).toBe(35);
+    expect(suggestedNotice(70, 45)).toBe(60);
+    expect(suggestedNotice(10, 45)).toBe(10);
+    expect(suggestedNotice(50, 45)).toBeNull();
   });
 });

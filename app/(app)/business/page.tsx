@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { learnedTimes } from "@/lib/orders/learned";
 import { z } from "zod";
 import { TeamDashboardData, TeamOptions } from "@/lib/business/team-types";
 import { TeamDashboardFilters } from "@/components/business/TeamDashboardFilters";
@@ -266,6 +267,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 opening={{ hours: ordering.opening_hours, text: formatHours(ordering.opening_hours) }}
                 pausedUntil={ordering.paused_until}
                 busy={ordering.busy}
+                learned={await learnedTimes(agent.id)}
                 items={orderingItems}
                 payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled), disconnected: !stripeAccount && (await stripeDisconnected(agent.id)), owner: user.businessRole === "owner" }}
               />

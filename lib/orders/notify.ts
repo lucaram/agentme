@@ -16,7 +16,7 @@ import type { OrderRow } from "./lifecycle";
  * notification that opens its topic. Never fails the step it reports on.
  */
 export type OrderEvent = "paid" | "accepted" | "declined" | "ready" | "collected" | "expired" | "cancelled_by_customer" | "cancelled_unpaid" | "unpaid" | "refunded_mismatch"
-  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired";
+  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired" | "late_business" | "late_customer";
 
 type Order = Pick<OrderRow, "id" | "status" | "buyer_user_id" | "buyer_agent_id" | "business_agent_id" | "total_amount" | "currency" | "reason" | "shared" | "fulfilment" | "lines" | "accept_by" | "payment_intent_id">;
 
@@ -49,6 +49,9 @@ export async function businessThread(orderId: string, ownerId: string) {
 
 /** A link that opens a My Agent topic. */
 export const topicLink = (t: { id: string; conversation_id: string }) => `/chats/${t.conversation_id}?t=${t.id}`;
+
+/** The icon on a note in the business's topic (the rest: ↩️). */
+const NOTE_ICON: Partial<Record<OrderEvent, string>> = { new_time_confirmed: "👍", late_business: "⚠️", late_customer: "⏰" };
 
 export async function announce(order: Order, event: OrderEvent) {
   try {
@@ -110,6 +113,9 @@ export async function announce(order: Order, event: OrderEvent) {
       declined: `↩️ ${at} couldn't take your order${order.reason ? `: "${order.reason}"` : ""}. You've been refunded ${money(order)} in full.`,
       expired: `↩️ ${at} didn't answer in time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
       unpaid: `The payment wasn't finished, so nothing was ordered from ${at}.`,
+      late_customer: delivery
+        ? (order.status === "ready" ? `⏰ Sorry, your order from ${at} is taking longer than expected. It's on its way, and I've let them know.` : `⏰ Sorry, your order from ${at} is running late: it was due ${t}. I've let them know. You can also message them in your chat with ${at}.`)
+        : `⏰ Sorry, your order from ${at} isn't ready yet: it was due ${t}. I've let them know.`,
       refunded_mismatch: `↩️ Your payment didn't match the order, so it was refunded in full. Please try again.`,
     };
     const text = customer[event];
@@ -127,12 +133,14 @@ export async function announce(order: Order, event: OrderEvent) {
       cancelled_by_customer: [`The customer cancelled their order (${money(order)}). They've been refunded.`, false],
       expired: [`An order (${money(order)}) wasn't accepted within 15 minutes, so the customer was refunded.`, false],
       new_time_confirmed: [`${who} is OK with the new time (${t}): prepare the order.`, false],
+      late_business: [delivery ? `${who}'s order is due ${t} and isn't out for delivery yet.` : `${who}'s order is due ${t} and isn't ready yet.`, false],
+      late_customer: [`${who} has been told their order is running late (it was due ${t}).`, false],
       new_time_declined: [`${who} couldn't make the new time, so the order was cancelled and they were refunded (${money(order)}).`, false],
       new_time_expired: [`${who} didn't confirm the new time within 15 minutes, so the order was cancelled and they were refunded (${money(order)}).`, false],
     };
     const note = forBusiness[event];
-    if (note && bizTopic && event !== "paid") await postMessage({ conversationId: bizTopic.conversation_id, threadId: bizTopic.id, from: "agent", agentId: business.id, content: `${event === "new_time_confirmed" ? "👍" : "↩️"} ${note[0]}`, metadata: { kind: "order_update", order_id: order.id, event } });
-    if (note && link) await notify([business.owner_id], "business", note[0], link, { kind: "order", needsAction: note[1] });
+    if (note && bizTopic && event !== "paid") await postMessage({ conversationId: bizTopic.conversation_id, threadId: bizTopic.id, from: "agent", agentId: business.id, content: `${NOTE_ICON[event] ?? "↩️"} ${note[0]}`, metadata: { kind: "order_update", order_id: order.id, event } });
+    if (note && link) await notify([business.owner_id], "business", `${NOTE_ICON[event] ? `${NOTE_ICON[event]} ` : ""}${note[0]}`, link, { kind: "order", needsAction: note[1] });
     if (event !== "paid" && link) await db.from("notices").update({ resolved_at: new Date().toISOString() }).eq("user_id", business.owner_id).eq("kind", "order").eq("link", link).is("resolved_at", null);
   } catch (error) {
     console.error("order announcement failed", order.id, event, error instanceof Error ? error.message : error);
