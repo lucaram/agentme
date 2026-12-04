@@ -45,7 +45,7 @@ describe.skipIf(!dbUp)("bounded, RLS-protected chat history", () => {
     }
     expect(ids).toEqual(historical); expect(new Set(ids).size).toBe(historical.length);
     const after = await page({ mode: "after", anchor: historical[49] }); expect(after.messages.map((m) => m.id)).toEqual(historical.slice(50, 100));
-  });
+  }, 30_000); // 2,000+ messages: slow on a busy local database
   it("opens around the first genuinely unread message, respecting delivery/viewing and per-message gaps", async () => {
     const first = await incoming("First unread"); const second = await incoming("Second unread");
     await clients.luca.rpc("acknowledge_messages", { p_ids: [second], p_seen: true });
