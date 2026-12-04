@@ -85,10 +85,10 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
         <Fold
           name="find-sections"
           icon="🔍"
-          title="Search by name or @address"
+          title="Find anyone on AGENTME"
           testId="fold-search"
           open={Boolean(query)}
-          summary={query ? `${results.length} ${results.length === 1 ? "result" : "results"} for “${query}”` : "Anyone on AGENTME, or any business"}
+          summary={query ? `${results.length} ${results.length === 1 ? "result" : "results"} for “${query}”` : "By name or @address: people and businesses"}
         >
           <div className="space-y-3 px-5 py-5 sm:px-6">
             <form className="flex gap-2" role="search">
