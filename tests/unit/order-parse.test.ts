@@ -163,3 +163,78 @@ describe("the postcode in a written address", () => {
     expect(addressPostcode("12 High Street, Camden")).toEqual({ address: "12 High Street, Camden", postcode: null, district: null });
   });
 });
+
+describe("broad and partial requests", () => {
+  const product2 = (id: string, title: string, category: string, price: number, description = title) => ({
+    id, title, description: { plain: description }, url: "https://example.test", categories: [{ value: category }],
+    price_range: { min: { amount: price, currency: "GBP" }, max: { amount: price, currency: "GBP" } },
+    variants: [{ id: `${id}v`, title, description: { plain: description }, price: { amount: price, currency: "GBP" }, availability: { available: true, status: "in_stock" as const } }],
+  });
+  const INDIAN = menuEntries([
+    product2("p1", "Tandoori Chicken Methi Masala", "Curries", 1550, "Grilled tandoori chicken with methi leaves."),
+    product2("p2", "Old Delhi Butter Chicken", "Curries", 1300),
+    product2("p3", "Chicken Briyani", "Briyani", 1195),
+    product2("p4", "Butter Naan", "Breads", 325),
+  ]);
+
+  it("asks which one, listing the different items it could be", () => {
+    const r = resolveOrder({ is_order: true, fulfilment: "", lines: [], unclear: [{ said: "chicken", codes: ["v1", "v2", "v3"] }], not_found: [], time: "" }, INDIAN);
+    expect(unclearQuestion(r.unclear[0], "trattoria")).toBe("Which chicken would you like? @trattoria has:\n- Tandoori Chicken Methi Masala · £15.50\n- Old Delhi Butter Chicken · £13.00\n- Chicken Briyani · £11.95\nTell me which, or describe it.");
+  });
+
+  it("only one thing it could be: that's the item (with how many they said)", () => {
+    const r = resolveOrder({ is_order: true, fulfilment: "", lines: [], unclear: [{ said: "2 naans", codes: ["v4"] }], not_found: [], time: "" }, INDIAN);
+    expect(r.unclear).toEqual([]);
+    expect(r.lines).toEqual([{ product_id: "p4", variant_id: "p4v", title: "Butter Naan", quantity: 2, unit_amount: 325 }]);
+  });
+
+  it("the model sees short descriptions too", () => {
+    expect(menuText(INDIAN).split("\n")[0]).toBe("v1 | Curries › Tandoori Chicken Methi Masala | £15.50 | Grilled tandoori chicken with methi leaves.");
+  });
+
+  it("the test stand-in: a broad word is a question; the answer narrows it; nothing close is 'not found'", () => {
+    expect(mockOrderParse("I want to order chicken from @trattoria", INDIAN, "2026-12-04").unclear).toEqual([{ said: "chicken", codes: ["v3", "v2", "v1"] }]);
+    expect(mockOrderParse("I want to order chicken from @trattoria\nthe methi masala", INDIAN, "2026-12-04").lines).toEqual([{ code: "v1", quantity: 1 }]);
+    expect(mockOrderParse("I want to order a t-shirt from @trattoria", INDIAN, "2026-12-04")).toMatchObject({ is_order: true, lines: [], unclear: [], not_found: ["a t-shirt"] });
+  });
+});
+
+describe("asking about 'something …'", () => {
+  it("reads naturally", () => {
+    const veg = menuEntries([
+      { id: "a", title: "Vegetable Briyani", description: { plain: "Vegetable Briyani" }, url: "", categories: [{ value: "Briyani" }], price_range: { min: { amount: 995, currency: "GBP" }, max: { amount: 995, currency: "GBP" } }, variants: [{ id: "av", title: "Vegetable Briyani", description: { plain: "" }, price: { amount: 995, currency: "GBP" }, availability: { available: true, status: "in_stock" } }] },
+      { id: "b", title: "Paneer Tikka", description: { plain: "Paneer Tikka" }, url: "", categories: [{ value: "Starters" }], price_range: { min: { amount: 795, currency: "GBP" }, max: { amount: 795, currency: "GBP" } }, variants: [{ id: "bv", title: "Paneer Tikka", description: { plain: "" }, price: { amount: 795, currency: "GBP" }, availability: { available: true, status: "in_stock" } }] },
+    ]);
+    expect(unclearQuestion({ said: "something vegetarian", options: veg }, "rishi")).toBe("Here's what's vegetarian at @rishi:\n- Vegetable Briyani · £9.95\n- Paneer Tikka · £7.95\nWhich would you like?");
+  });
+});
+
+describe("answering the question", () => {
+  const item = (id: string, title: string, price: number) => ({ id, title, description: { plain: title }, url: "", categories: [{ value: "Menu" }], price_range: { min: { amount: price, currency: "GBP" }, max: { amount: price, currency: "GBP" } }, variants: [{ id: `${id}v`, title, description: { plain: title }, price: { amount: price, currency: "GBP" }, availability: { available: true, status: "in_stock" as const } }] });
+  const NAANS = menuEntries([item("n1", "Plain Naan", 395), item("n2", "Garlic Naan", 450), item("n3", "Garlic Chilli Naan", 450), item("n4", "Cheese Garlic Naan", 550)]);
+  const CHICKEN = menuEntries([item("c1", "Chicken Briyani", 1195), item("c2", "Old Delhi Butter Chicken", 1300), item("c3", "Chilli Chicken", 750)]);
+  const titles = (xs: { label: string }[]) => xs.map((x) => x.label);
+
+  it("picks the option the answer names, even said short", async () => {
+    const { pickFromOptions } = await import("@/lib/ordering/order-parse");
+    expect(titles(pickFromOptions("garlic", "naans", NAANS))).toEqual(["Garlic Naan"]);
+    expect(titles(pickFromOptions("the butter one", "chicken", CHICKEN))).toEqual(["Old Delhi Butter Chicken"]);
+    expect(titles(pickFromOptions("Chilli Chicken please", "chicken", CHICKEN))).toEqual(["Chilli Chicken"]);
+  });
+
+  it("several still fit: those (for a narrower question); none: the model's reading stands", async () => {
+    const { pickFromOptions } = await import("@/lib/ordering/order-parse");
+    expect(titles(pickFromOptions("cheese", "naans", NAANS))).toEqual(["Cheese Garlic Naan"]);
+    expect(titles(pickFromOptions("chilli", "naans", NAANS))).toEqual(["Garlic Chilli Naan"]);
+    expect(titles(pickFromOptions("something with garlic", "naans", NAANS))).toEqual(["Garlic Naan"]);
+    expect(titles(pickFromOptions("chilli or cheese", "naans", NAANS)).sort()).toEqual(["Cheese Garlic Naan", "Garlic Chilli Naan"]);
+    expect(pickFromOptions("yes", "naans", NAANS)).toEqual([]);
+  });
+
+  it("keeps how many they asked for", async () => {
+    const { quantityFor } = await import("@/lib/ordering/order-parse");
+    expect(quantityFor("naans", "2 naans from @rishi please, pickup at 20:00")).toBe(2);
+    expect(quantityFor("2 naans", "whatever")).toBe(2);
+    expect(quantityFor("chicken", "I'd like some chicken at 20:00")).toBe(1);
+  });
+});
