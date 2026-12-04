@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { AgentThinking } from "@/components/chat/AgentThinking";
 import { useRouter } from "next/navigation";
 import { sendMessage } from "../../actions";
 import { appealAction } from "../../social-actions";
@@ -174,13 +175,13 @@ export function Composer({
     <div className="sticky bottom-0 mt-4 bg-background pb-3 pt-2" data-chat-composer="">
       {/* Just sent to your agent: your message, then "thinking…" (above the ideas, like the last message of the chat). */}
       {pending && (!extras.hasDraft || attachments === "agent") && (thinkingLabel || summoned) && (
-        <div className="mb-2 space-y-1" data-testid="sending">
+        <div className="mb-2 space-y-2" data-testid="sending">
           {sent && (sent.text || sent.files) && (
             <div className="flex justify-end">
               <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-accent px-3 py-2 text-sm text-white dark:text-black" data-testid="sending-message">{sent.text || "📎 Your files"}{sent.text && sent.files ? " 📎" : ""}</p>
             </div>
           )}
-          <p className={`text-xs text-muted ${sent ? "text-right" : ""}`} aria-live="polite">{thinkingLabel ?? "Your agent is thinking… (only you will see the answer)"}</p>
+          <AgentThinking text={sent?.text ?? ""} files={Boolean(sent?.files && !sent.text)} note={summoned ? "Only you will see the answer." : undefined} />
         </div>
       )}
       {examples && !showExamples && (
