@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { AgentThinking } from "@/components/chat/AgentThinking";
 import { useRouter } from "next/navigation";
 import { sendMessage } from "../../actions";
 import { appealAction } from "../../social-actions";
@@ -45,6 +46,9 @@ export function Composer({
   collapseExamples?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  // Sent to your agent and waiting: your message shows straight away (the page refreshes only once the
+  // agent has answered), with "thinking…" under it. Shown only while sending, so nothing needs clearing after.
+  const [sent, setSent] = useState<{ text: string; files: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [summoned, setSummoned] = useState(false);
   /** Typing "@agent …": your agent reads text only, so files and voice wait for a separate message. */
@@ -128,6 +132,7 @@ export function Composer({
     setToAgent(false);
     setError(null);
     setSummoned(summonsAgent(text));
+    setSent({ text, files: extras.hasDraft });
     startTransition(async () => {
       try {
       const rich = await extras.prepare();
@@ -136,6 +141,7 @@ export function Composer({
       if (!result?.error) setHere(null);
       // Sent (or handed to the agent): the quote is done. Kept when it comes back (nudge or error).
       if (!result?.nudge && !result?.error) { setReply(null); extras.clear(); notifyChatSent(conversationId, result?.threadId ?? threadId); }
+      if (result?.nudge || result?.error) setSent(null);
       if (result?.nudge) {
         // Not posted yet: the text comes back, with Edit / Post anyway.
         setNudge({ ...result.nudge, text });
@@ -167,6 +173,17 @@ export function Composer({
 
   return (
     <div className="sticky bottom-0 mt-4 bg-background pb-3 pt-2" data-chat-composer="">
+      {/* Just sent to your agent: your message, then "thinking…" (above the ideas, like the last message of the chat). */}
+      {pending && (!extras.hasDraft || attachments === "agent") && (thinkingLabel || summoned) && (
+        <div className="mb-2 space-y-2" data-testid="sending">
+          {sent && (sent.text || sent.files) && (
+            <div className="flex justify-end">
+              <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-accent px-3 py-2 text-sm text-white dark:text-black" data-testid="sending-message">{sent.text || "📎 Your files"}{sent.text && sent.files ? " 📎" : ""}</p>
+            </div>
+          )}
+          <AgentThinking text={sent?.text ?? ""} files={Boolean(sent?.files && !sent.text)} note={summoned ? "Only you will see the answer." : undefined} />
+        </div>
+      )}
       {examples && !showExamples && (
         <button type="button" className="mb-2 text-xs font-medium text-accent hover:underline" onClick={() => setShowExamples(true)}>
           💡 Ideas
@@ -194,9 +211,6 @@ export function Composer({
         </div>
       )}
       {examples && showExamples && examplesHint && <p className="-mt-1 mb-2 text-[11px] text-muted">{examplesHint}</p>}
-      {pending && (!extras.hasDraft || attachments === "agent") && (thinkingLabel || summoned) && (
-        <p className="mb-1 text-xs text-muted" aria-live="polite">{thinkingLabel ?? "Your agent is thinking… (only you will see the answer)"}</p>
-      )}
       {nudge && (
         <div className="mb-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="alert" data-testid="post-nudge">
           <p>⚠️ {nudge.message}</p>

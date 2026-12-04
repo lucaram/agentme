@@ -354,3 +354,44 @@ body {
     display: none;
   }
 }
+
+/* Your agent at work (AgentThinking): typing dots, and a status line with a soft shimmer that fades in
+   as it changes. No motion for people who reduce it. */
+.thinking-dot {
+  display: inline-block;
+  height: 0.4rem;
+  width: 0.4rem;
+  border-radius: 9999px;
+  background-color: var(--muted);
+}
+.thinking-label {
+  display: inline-block;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--muted) 65%, var(--foreground));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thinking-dot {
+    animation: thinking-dot 1.1s ease-in-out infinite;
+  }
+  .thinking-label {
+    --thinking-base: color-mix(in srgb, var(--muted) 65%, var(--foreground));
+    background: linear-gradient(90deg, var(--thinking-base) 0%, var(--thinking-base) 35%, var(--foreground) 50%, var(--thinking-base) 65%, var(--thinking-base) 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: thinking-shimmer 2.2s linear infinite, thinking-in 0.35s ease-out;
+  }
+}
+@keyframes thinking-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-0.22rem); opacity: 1; }
+}
+@keyframes thinking-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
+@keyframes thinking-in {
+  from { opacity: 0; transform: translateY(0.15rem); }
+  to { opacity: 1; transform: none; }
+}
