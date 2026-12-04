@@ -3,7 +3,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { passkeysOf } from "@/lib/passkeys/webauthn";
 import { listAddresses } from "@/lib/ordering/buyer";
 import { addressLine } from "@/lib/ordering/delivery";
-import { SubFold } from "@/components/SubFold";
+import { SettingsCard } from "@/components/SettingsCard";
 import { OpenFromHash } from "@/components/OpenFromHash";
 import { SettingsHeader } from "../SettingsHeader";
 import { PasskeysManager } from "../passkeys/PasskeysManager";
@@ -38,20 +38,23 @@ export default async function OrdersSettingsPage() {
     <div className="space-y-4">
       {header}
       <OpenFromHash />
-      <SubFold id="passkeys" icon="🔑" title="Approving orders" testId="orders-passkeys"
-        summary={keys.length ? `${count(keys.length, "passkey", "passkeys")} · Face ID, a fingerprint or your PIN` : "Set up a passkey to approve orders your agent prepares"}>
+      {/* The same cards as What your agent knows: open in place, one at a time. */}
+      <section className="space-y-2" aria-label="Orders & payments">
+      <SettingsCard id="passkeys" name="orders" icon="🔑" title="Approving orders" testId="orders-passkeys" addLabel="＋ Add a passkey"
+        value={keys.length ? `${count(keys.length, "passkey", "passkeys")} · Face ID, a fingerprint or your PIN` : ""}>
         <p className="text-xs text-muted">Approve orders your agent prepares with Face ID, a fingerprint or your device PIN. Your device keeps the key; AGENTME only checks the signature.</p>
         <PasskeysManager keys={keys.map((k) => ({ id: k.id, name: k.name, created_at: k.created_at, last_used_at: k.last_used_at }))} />
-      </SubFold>
-      <SubFold id="addresses" icon="📍" title="Delivery addresses" testId="orders-addresses"
-        summary={addresses.length ? `${count(addresses.length, "address", "addresses")} · private; shared only inside a delivery order you approve` : "Add one to have orders delivered"}>
+      </SettingsCard>
+      <SettingsCard id="addresses" name="orders" icon="📍" title="Delivery addresses" testId="orders-addresses"
+        value={addresses.length ? `${count(addresses.length, "address", "addresses")} · private; shared only inside a delivery order you approve` : ""}>
         <p className="text-xs text-muted">Private to you. A business gets an address and its phone number only inside a delivery order you approve, and they&apos;re removed from the order after 90 days.</p>
         <AddressBook {...book} part="addresses" />
-      </SubFold>
-      <SubFold id="offers" icon="📣" title="Offers from businesses" testId="orders-offers"
-        summary={offers.length ? `${count(offers.length, "business", "businesses")} can send you offers` : "No business can send you offers"}>
+      </SettingsCard>
+      <SettingsCard id="offers" name="orders" icon="📣" title="Offers from businesses" testId="orders-offers"
+        value={offers.length ? `${count(offers.length, "business", "businesses")} can send you offers` : "No business can send you offers"}>
         <AddressBook {...book} part="offers" />
-      </SubFold>
+      </SettingsCard>
+      </section>
     </div>
   );
 }

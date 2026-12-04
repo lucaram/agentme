@@ -57,7 +57,7 @@ export default async function AboutYouPage() {
 
       {/* Not a topic: a read-only view of what's shared, in the agents' colours. */}
       <details className="group rounded-2xl border border-agent-border bg-agent transition-shadow open:shadow-2xl" data-testid="profile-preview">
-        <summary className="flex items-center gap-3 px-4 py-3">
+        <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 transition-colors hover:bg-accent-soft group-open:rounded-b-none">
           <span className="text-xl" aria-hidden>👁️</span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">Preview what agents can see</span>
