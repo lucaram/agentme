@@ -36,7 +36,7 @@ export function Fold({
       // A link to something inside (#id) makes the browser open it before React loads: that's expected.
       suppressHydrationWarning
     >
-      <summary className="flex items-center gap-3 px-5 py-4 sm:px-6">
+      <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-5 py-4 transition-colors hover:bg-accent-soft group-open:rounded-b-none sm:px-6">
         <span className="text-xl" aria-hidden>{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{title}</span>

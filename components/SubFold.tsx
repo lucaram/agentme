@@ -15,7 +15,7 @@ export function SubFold({ icon, title, summary, id, testId, open = false, childr
 }) {
   return (
     <details id={id} open={open || undefined} className="group/sub scroll-mt-40 rounded-2xl border border-border transition-colors open:border-accent/40" data-testid={testId}>
-      <summary className="flex items-center gap-3 px-4 py-3">
+      <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 transition-colors hover:bg-accent-soft group-open/sub:rounded-b-none">
         <span className="text-lg" aria-hidden>{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{title}</span>
