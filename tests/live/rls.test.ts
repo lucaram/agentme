@@ -173,6 +173,8 @@ describe.skipIf(!up)("unread counters (live)", () => {
   it("count others' messages since last read; not your own, not event lines; only your chats", async () => {
     const db = admin();
     const ids = await agentIds();
+    // It uses the demo accounts: first remove any group an earlier run left behind (one cut off by a timeout).
+    await db.from("conversations").delete().eq("kind", "group").eq("title", "[test] unread").eq("created_by", ids.luca.owner_id);
     const { data: conv } = await db.from("conversations").insert({ kind: "group", title: "[test] unread", created_by: ids.luca.owner_id }).select("id").single();
     try {
       const past = new Date(Date.now() - 60_000).toISOString();
@@ -209,5 +211,5 @@ describe.skipIf(!up)("unread counters (live)", () => {
     } finally {
       await db.from("conversations").delete().eq("id", conv!.id);
     }
-  });
+  }, 30_000); // Several sign-ins: on a busy local database 5 seconds can cut it off before it cleans up.
 });
