@@ -1,5 +1,6 @@
 "use server";
 
+import { canPartner } from "@/lib/ordering/partners";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
@@ -64,6 +65,8 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     // Every order is paid when it's placed: no payments, no orders.
     if (!(await businessStripe(agent.id))?.charges_enabled) return { error: "Connect Stripe first: every order is paid when it's placed." };
   }
+  // A courier partner must be one of the business's own business contacts.
+  if (s.courier_partner_id && !(await canPartner(agent.id, s.courier_partner_id))) return { error: "Your courier partner must be one of your business contacts." };
   const currency = await currencyOf(agent.id);
   const { error } = await db.from("business_ordering").upsert({
     agent_id: agent.id, enabled: s.enabled, pickup: s.pickup, notice_minutes: s.notice_minutes,
@@ -73,6 +76,7 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     delivery_notice_minutes: s.delivery_notice_minutes, delivery_hours: s.delivery_hours,
     pickup_same_as_opening: s.pickup_same_as_opening, delivery_same_as_pickup: s.delivery_same_as_pickup, menu: s.menu,
     slot_capacity: s.slot_capacity,
+    courier_partner_id: s.delivery ? s.courier_partner_id : null,
   });
   if (error) return { error: "Couldn't save your ordering settings. Please try again." };
   revalidatePath("/business");

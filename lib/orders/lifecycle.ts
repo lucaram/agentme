@@ -31,7 +31,12 @@ export type Fulfilment = { type: string; at?: string; until?: string; asap?: boo
   /** A delivery on its way: arriving around `eta` (`eta_minutes` after it left). */
   eta?: string; eta_minutes?: number;
   /** Who's delivering it: own staff, or a courier service the business booked (with a tracking link). */
-  courier?: Courier };
+  courier?: Courier;
+  /** A job offered to the business's courier partner on AGENTME (see lib/orders/jobs). */
+  job?: Job };
+
+/** A delivery job for a courier partner: offered (answer within 10 minutes), accepted, declined or missed. */
+export type Job = { partner_id: string; status: "offered" | "accepted" | "declined" | "missed"; offered_at: string; answer_by: string };
 
 /** "Arrives in about …" when a delivery goes out. */
 export const ARRIVE_CHOICES = [10, 20, 30, 45, 60] as const;
@@ -214,6 +219,7 @@ export const acceptOrder = (orderId: string, businessAgentId: string, laterMinut
   const done = await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString(), ...(laterMinutes && when ? { fulfilment: asJson({ ...o.fulfilment, ...later(when, laterMinutes) }) } : {}) });
   if (!done) return { error: "This order can't be accepted now." };
   await announce(done, "accepted");
+  await (await import("./jobs")).offerJob(done);
   return {};
 });
 
@@ -287,6 +293,7 @@ export const markCollected = (orderId: string, businessAgentId: string) => byBus
   const done = await move(o.id, ["accepted", "ready"], "collected", { closed_at: new Date().toISOString() });
   if (!done) return { error: `This order can't be marked ${o.fulfilment.type === "delivery" ? "delivered" : "collected"} now.` };
   await announce(done, "collected");
+  await (await import("./jobs")).jobFinished(done);
   return {};
 });
 
@@ -342,6 +349,7 @@ export async function confirmNewTime(orderId: string, buyerUserId: string): Prom
   });
   if (!done) return { error: "This order can't be confirmed now." };
   await announce(done, "new_time_confirmed");
+  await (await import("./jobs")).offerJob(done);
   return {};
 }
 

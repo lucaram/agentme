@@ -212,6 +212,13 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
               </div>
             </div>
           )}
+          {order.job && (order.status === "accepted" || order.status === "ready") && (
+            <p className="text-xs" data-testid="job-status">
+              {order.job.status === "offered" ? <>⏳ Asked {order.job.partner} to deliver it: waiting for them to accept ({Math.max(0, Math.ceil((Date.parse(order.job.answer_by) - now) / 60_000))} min left).</>
+                : order.job.status === "accepted" ? <>🛵 {order.job.partner} is delivering it: they&apos;ll mark it picked up and delivered.</>
+                : <>⚠️ {order.job.partner} {order.job.status === "declined" ? "can't take it" : "didn't answer"}. Deliver it yourself, or book another courier.</>}
+            </p>
+          )}
           {delivery && (order.status === "accepted" || order.status === "ready") && !sending && (
             booking ? (
               <div className="space-y-2 rounded-xl border border-border p-2" data-testid="courier-booking">

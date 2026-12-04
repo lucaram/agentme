@@ -34,11 +34,13 @@ export type OrderingSettings = {
   busy: { extra: number; until: string } | null;
   /** At most this many orders in any 15-minute window (null: no limit). */
   slot_capacity: number | null;
+  /** A local courier on AGENTME that delivers for this business (a business contact; null: none). */
+  courier_partner_id: string | null;
 };
 export const DEFAULT_ORDERING: OrderingSettings = {
   enabled: false, pickup: true, notice_minutes: 20, min_order: 0, max_order: 10000, currency: "GBP", timezone: "Europe/London", hours: {}, contacts_only: false,
   delivery: false, delivery_areas: [], delivery_fee: 0, delivery_min_order: 0, delivery_notice_minutes: 45, delivery_hours: {},
-  pickup_same_as_opening: true, delivery_same_as_pickup: true, opening_hours: {}, own_pickup_hours: {}, own_delivery_hours: {}, menu: "all", paused_until: null, busy: null, slot_capacity: null,
+  pickup_same_as_opening: true, delivery_same_as_pickup: true, opening_hours: {}, own_pickup_hours: {}, own_delivery_hours: {}, menu: "all", paused_until: null, busy: null, slot_capacity: null, courier_partner_id: null,
 };
 
 /** A UK postcode district ("SW1A", "E1", "M60"): the first half of a postcode. */
@@ -68,6 +70,7 @@ export const OrderingInput = z.object({
   delivery_same_as_pickup: z.boolean(),
   menu: z.enum(["all", "some"]),
   slot_capacity: z.number().int().min(1).max(50).nullable().default(null),
+  courier_partner_id: z.uuid().nullable().default(null),
 })
   .refine((s) => s.min_order <= s.max_order, { message: "The minimum order can't be more than the most an order can be." })
   .refine((s) => s.pickup || s.delivery, { message: "Offer pickup, delivery or both." });

@@ -30,6 +30,7 @@ export async function orderingOf(agentId: string): Promise<OrderingSettings> {
     // Busy for a while: over when the time's up.
     busy: data.busy_extra_minutes > 0 && data.busy_until && Date.parse(data.busy_until) > Date.now() ? { extra: data.busy_extra_minutes, until: data.busy_until } : null,
     slot_capacity: data.slot_capacity ?? null,
+    courier_partner_id: data.courier_partner_id ?? null,
   };
 }
 

@@ -17,6 +17,8 @@ type Settings = {
   pickup_same_as_opening: boolean; delivery_same_as_pickup: boolean; menu: "all" | "some";
   /** Most orders in any 15 minutes (null: no limit). */
   slot_capacity: number | null;
+  /** A local courier on AGENTME that delivers for this business (null: none). */
+  courier_partner_id: string | null;
 };
 export type Payments = { configured: boolean; connected: boolean; ready: boolean; /** Disconnected before (reconnecting uses the same account). */ disconnected?: boolean; /** Only the Owner connects and disconnects Stripe. */ owner?: boolean };
 
@@ -57,7 +59,7 @@ function HoursChoice({ name, same, sameLabel, sameSummary, onSame, hours, onHour
  * 3. How (pickup and delivery, following your opening hours unless you set different ones). "Start
  * taking orders" is ready when all three are; the rest is under More options.
  */
-export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null, busy = null, learned = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null; busy?: { extra: number; until: string } | null; /** How long orders really take (see lib/orders/learned). */ learned?: { pickup: { minutes: number; orders: number } | null; delivery: { minutes: number; orders: number } | null } | null }) {
+export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null, busy = null, learned = null, partners = [] }: { settings: Settings; /** Business contacts that could deliver for it. */ partners?: { id: string; handle: string; display_name: string }[]; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null; busy?: { extra: number; until: string } | null; /** How long orders really take (see lib/orders/learned). */ learned?: { pickup: { minutes: number; orders: number } | null; delivery: { minutes: number; orders: number } | null } | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
@@ -235,6 +237,15 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
                   <label className="text-sm"><span className="label">Delivery fee ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.delivery_fee} onChange={(e) => set("delivery_fee", Number(e.target.value))} data-testid="delivery-fee" /></label>
                   <label className="text-sm"><span className="label">Minimum for delivery ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.delivery_min_order} onChange={(e) => set("delivery_min_order", Number(e.target.value))} /></label>
                 </div>
+                <label className="block text-sm"><span className="label">Who delivers?</span>
+                  <select className="input" value={form.courier_partner_id ?? ""} onChange={(e) => set("courier_partner_id", e.target.value || null)} data-testid="courier-partner">
+                    <option value="">Our own staff, or a courier we book</option>
+                    {partners.map((p) => <option key={p.id} value={p.id}>Our courier partner: {p.display_name} (@{p.handle})</option>)}
+                  </select>
+                  <span className="mt-1 block text-xs text-muted">{partners.length
+                    ? "A courier partner on AGENTME gets each delivery as a job in its My Agent when you accept an order, and updates your customer as it goes. If it can't take one, you're told straight away."
+                    : "A local courier on AGENTME can deliver for you: add it as a contact, then choose it here."}</span>
+                </label>
                 <HoursChoice name="delivery-hours" same={form.delivery_same_as_pickup} sameLabel={form.pickup ? "Same as pickup hours" : "Same as opening hours"} sameSummary={form.pickup && !form.pickup_same_as_opening ? "The pickup hours above" : openingSummary} onSame={(v) => set("delivery_same_as_pickup", v)} hours={form.delivery_hours} onHours={(h) => set("delivery_hours", h)} testId="delivery-day" />
               </div>
             )}
