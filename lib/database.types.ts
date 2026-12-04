@@ -537,6 +537,11 @@ isOneToOne: true
                   Insert: { agent_id: string; stripe_account_id: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string; disconnected_at?: string | null }
                   Update: { stripe_account_id?: string; charges_enabled?: boolean; details_submitted?: boolean; updated_at?: string; disconnected_at?: string | null }
                   Relationships: []
+                },"sweeper_leases": {
+                  Row: { name: string; holder: string; until: string }
+                  Insert: { name: string; holder: string; until: string }
+                  Update: { holder?: string; until?: string }
+                  Relationships: []
                 },"user_addresses": {
                   Row: { id: string; user_id: string; label: string; line1: string; line2: string; city: string; postcode: string; phone: string; instructions: string; is_default: boolean; created_at: string; updated_at: string }
                   Insert: { id?: string; user_id: string; label: string; line1: string; line2?: string; city: string; postcode: string; phone: string; instructions?: string; is_default?: boolean; created_at?: string; updated_at?: string }
@@ -1323,6 +1328,8 @@ isOneToOne: false
             set_identity_appearance: { Args: { p_appearance: Json }; Returns: undefined },
             commit_profile_avatar: { Args: { p_agent: string; p_actor: string; p_preset?: string | null; p_asset?: string | null; p_path?: string | null }; Returns: string },
             queue_unused_avatar_files: { Args: Record<string, never>; Returns: undefined },
+            claim_sweeper_lease: { Args: { p_name: string; p_holder: string; p_seconds: number }; Returns: boolean },
+            release_sweeper_lease: { Args: { p_name: string; p_holder: string }; Returns: undefined },
             "action_counts":
 { Args: Record<PropertyKey, never>; Returns: {
               "communities": number,"contacts": number,"groups": number

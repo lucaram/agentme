@@ -25,6 +25,10 @@ export const env = {
     if (secret.length < 32) throw new Error("A2A_SIGNING_SECRET must be at least 32 characters");
     return secret;
   },
+  /** The scheduler's secret for /api/cron/* (at least 32 characters; empty: the routes are off). */
+  get cronSecret() {
+    return process.env.CRON_SECRET ?? "";
+  },
   get llmProvider(): "anthropic" | "mock" {
     return process.env.LLM_PROVIDER === "mock" ? "mock" : "anthropic";
   },

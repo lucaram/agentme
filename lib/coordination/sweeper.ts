@@ -12,6 +12,7 @@ import { pruneChatAttachments } from "@/lib/chat/files";
 import { nudgeInactiveModerators, sendDigests } from "@/lib/social/digest";
 import { expireGroupInvites } from "@/lib/social/groups";
 import { expireUnansweredJobs } from "@/lib/orders/jobs";
+import { adminClient } from "@/lib/supabase/admin";
 import { expireUnaccepted, expireUnconfirmedTimes, removeOldDeliveryDetails, retryRefunds, warnLateOrders } from "@/lib/orders/lifecycle";
 
 const SWEEP_EVERY_MS = 30_000;
@@ -25,8 +26,8 @@ declare global {
  * Background maintenance for a long-running Node server (`next dev` / `next start`):
  * resumes coordination tasks whose worker died, and prunes old rate-limit windows
  * unfinished contact lists, and re-reads business links older than a day.
- * Safe with several instances: task claims are atomic in Postgres.
- * (On serverless hosting, call the same functions from a scheduled cron route instead.)
+ * Safe with several instances: task claims are atomic in Postgres, and each run holds a lease.
+ * When deployed, Supabase's scheduler calls the same work through /api/cron/sweep and /api/cron/maintain.
  */
 const MAINTENANCE: readonly (readonly [string, () => Promise<unknown>])[] = [
   ["rate limits", pruneRateLimits],
@@ -49,57 +50,80 @@ const MAINTENANCE: readonly (readonly [string, () => Promise<unknown>])[] = [
   ["delivery details after 90 days", () => removeOldDeliveryDetails()],
 ];
 
+/**
+ * The every-minute work: interrupted plans resumed; paid orders a business didn't accept, and later
+ * times a customer didn't OK, refunded; courier jobs not answered; late orders. Each step separate:
+ * one that fails doesn't stop the rest. What each did (-1: failed).
+ */
+export async function sweepNow(): Promise<Record<string, number>> {
+  const steps: [string, () => Promise<number>][] = [
+    ["interrupted plans resumed", recoverStuckTasks],
+    ["unaccepted orders refunded", expireUnaccepted],
+    ["unconfirmed new times refunded", expireUnconfirmedTimes],
+    ["courier jobs not answered", () => expireUnansweredJobs()],
+    ["late-order warnings", () => warnLateOrders()],
+  ];
+  const done: Record<string, number> = {};
+  for (const [name, step] of steps) {
+    try {
+      done[name] = Number(await step()) || 0;
+      if (done[name]) console.log(`[agentme] ${name}: ${done[name]}`);
+    } catch (error) {
+      done[name] = -1;
+      console.error(`[agentme] ${name} failed`, error instanceof Error ? error.message : error);
+    }
+  }
+  return done;
+}
+
+/** The housekeeping (every 15 minutes): the jobs that failed, by name. */
+export async function maintainNow(): Promise<string[]> {
+  const failed: string[] = [];
+  for (const [name, job] of MAINTENANCE) {
+    try {
+      await job();
+    } catch (error) {
+      failed.push(name);
+      console.error(`[agentme] maintenance (${name}) failed`, error instanceof Error ? error.message : error);
+    }
+  }
+  return failed;
+}
+
+/**
+ * One run of a job at a time, whoever starts it (the scheduler, a dev server's timer, another server):
+ * a lease in the database, given back when the run ends. If the lease can't be checked, it runs anyway
+ * (every job is safe to run twice; missing a refund is worse).
+ */
+export async function withLease<T>(name: "sweep" | "maintain", seconds: number, run: () => Promise<T>): Promise<{ ran: true; result: T } | { ran: false }> {
+  const holder = crypto.randomUUID();
+  const db = adminClient();
+  const { data: taken, error } = await db.rpc("claim_sweeper_lease", { p_name: name, p_holder: holder, p_seconds: seconds });
+  if (error) console.error(`[agentme] couldn't check the ${name} lease: running anyway`, error.message);
+  else if (!taken) return { ran: false };
+  try {
+    return { ran: true, result: await run() };
+  } finally {
+    if (!error) await db.rpc("release_sweeper_lease", { p_name: name, p_holder: holder });
+  }
+}
+
+/** How long a run may hold its lease. */
+export const LEASE_SECONDS = { sweep: 55, maintain: 14 * 60 } as const;
+
 export function startSweeper() {
   if (globalThis.__agentmeSweeper) return;
   let lastPrune = 0;
-  let running = false;
-  let maintaining = false;
   /**
-   * Housekeeping, on its own: it reads other people's websites, which can be slow, and must never hold up
-   * the recovery of interrupted plans. Each job is separate too: one that fails doesn't stop the rest.
+   * Housekeeping on its own (it reads other people's websites, which can be slow, and must never hold up
+   * the every-minute work). Both under the same leases as the scheduler's calls, so they never overlap.
    */
-  const maintain = async () => {
-    if (maintaining) return;
-    maintaining = true;
-    try {
-      for (const [name, job] of MAINTENANCE) {
-        try {
-          await job();
-        } catch (error) {
-          console.error(`[agentme] maintenance (${name}) failed`, error instanceof Error ? error.message : error);
-        }
-      }
-    } finally {
-      maintaining = false;
-    }
-  };
-  const tick = async () => {
+  const tick = () => {
     if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
       lastPrune = Date.now();
-      void maintain();
+      void withLease("maintain", LEASE_SECONDS.maintain, maintainNow).catch(() => undefined);
     }
-    if (running) return;
-    running = true;
-    try {
-      const resumed = await recoverStuckTasks();
-      if (resumed) console.log(`[agentme] resumed ${resumed} interrupted task(s)`);
-      // Paid orders the business didn't accept within 15 minutes: refunded (checked every tick, so on time).
-      const expired = await expireUnaccepted().catch(() => 0);
-      if (expired) console.log(`[agentme] refunded ${expired} order(s) the business didn't answer`);
-      // A later time the customer didn't OK within 15 minutes: refunded too.
-      const unconfirmed = await expireUnconfirmedTimes().catch(() => 0);
-      if (unconfirmed) console.log(`[agentme] refunded ${unconfirmed} order(s) whose new time wasn't confirmed`);
-      // Courier jobs not answered in 10 minutes: the business is told at once.
-      const missedJobs = await expireUnansweredJobs().catch(() => 0);
-      if (missedJobs) console.log(`[agentme] ${missedJobs} courier job(s) not answered in time`);
-      // Orders running late: the business is reminded, the customer told (once each).
-      const late = await warnLateOrders().catch(() => 0);
-      if (late) console.log(`[agentme] sent ${late} late-order warning(s)`);
-    } catch (error) {
-      console.error("[agentme] sweeper error", error instanceof Error ? error.message : error);
-    } finally {
-      running = false;
-    }
+    void withLease("sweep", LEASE_SECONDS.sweep, sweepNow).catch((error) => console.error("[agentme] sweeper error", error instanceof Error ? error.message : error));
   };
   globalThis.__agentmeSweeper = setInterval(tick, SWEEP_EVERY_MS);
   // Run soon after boot so tasks interrupted by a restart resume quickly.

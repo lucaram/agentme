@@ -38,6 +38,22 @@ what Marco's agent disclosed.
   - Override either model with `ANTHROPIC_MODEL` / `ANTHROPIC_FAST_MODEL`.
 - `LLM_PROVIDER=mock` is deterministic and needs no key. Tests and CI use it.
 
+## Background jobs
+
+Some things must happen on time even when nobody is looking: refunds when a business doesn't accept an order within 15 minutes (or a customer doesn't OK a later time), courier jobs nobody answered, late-order warnings, plans interrupted by a restart, and housekeeping (website re-reads, digests, removing delivery details after 90 days).
+
+- **`npm run dev` / `next start`:** the server runs them on its own timer. Nothing to set up.
+- **Deployed (any host, serverless included):** Supabase's scheduler calls the app. The migration `20261205120000_scheduled_jobs.sql` already schedules `POST /api/cron/sweep` every minute and `POST /api/cron/maintain` every 15 minutes; they do nothing until you give them the app's address and a secret:
+  1. Make a secret of at least 32 random characters and set it as `CRON_SECRET` in the app's environment.
+  2. In the Supabase SQL editor, store the same secret and your app's address in Vault:
+     ```sql
+     select vault.create_secret('https://your-app.example', 'agentme_app_url');
+     select vault.create_secret('<the same CRON_SECRET>', 'agentme_cron_secret');
+     ```
+  3. Check it works: `select * from cron.job_run_details order by start_time desc limit 5;` and `select status_code, content from net._http_response order by created desc limit 5;` (200 with `{"ran":true,...}`).
+
+Only one run of each job happens at a time, wherever it starts (a lease in the database), and every job is safe to run twice.
+
 ## Architecture
 
 ```
