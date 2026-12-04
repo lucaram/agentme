@@ -13,7 +13,7 @@ import { districtOf, isDeliveryLine, itemsTotal } from "@/lib/ordering/delivery"
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
 import { orderingOf } from "@/lib/ordering/store";
 import { roomFor } from "@/lib/ordering/capacity";
-import { CONFIRM_WITHIN_MS, LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, whenOf } from "@/lib/ordering/eta";
+import { CONFIRM_WITHIN_MS, LATER_CHOICES, OUT_BY_MINUTES, SMALL_DELAY_MINUTES, lateness, later, refreshed, whenOf } from "@/lib/ordering/eta";
 
 /**
  * An order's life: approved (a signed mandate, used once) → paid on the business's own Stripe account →
@@ -37,6 +37,8 @@ export type OrderRow = {
   currency: string; total_amount: number; lines: CartLine[]; fulfilment: Fulfilment; shared: OrderShared; personal_removed_at?: string | null;
   stripe_account_id: string; checkout_session_id: string | null; payment_intent_id: string | null; paid_at: string | null; accept_by: string | null;
   refund_id: string | null; refunded_at: string | null; reason: string | null; created_at: string; closed_at?: string | null;
+  /** When each side was told the order is late (once each). */
+  late_business_at?: string | null; late_customer_at?: string | null;
 };
 
 export type OrderShared = { name?: string; phone?: string; address?: { line1: string; line2: string; city: string; postcode: string; instructions: string }; offers?: boolean };
@@ -315,6 +317,29 @@ export async function expireUnconfirmedTimes(): Promise<number> {
     if (!done) continue;
     n++;
     await announce(done, "new_time_expired");
+  }
+  return n;
+}
+
+/**
+ * Late orders: the business is reminded (a delivery not out 10 minutes before its window, a pickup not
+ * ready at its time), and the customer is told 10 minutes after it was due. Once each, whoever runs it.
+ */
+export async function warnLateOrders(now = new Date(), /** One business only (tests). */ only?: string): Promise<number> {
+  const db = adminClient();
+  const soon = new Date(now.getTime() + OUT_BY_MINUTES * 60_000).toISOString();
+  let query = db.from("orders").select("*").in("status", ["accepted", "ready"]).lt("fulfilment->>at", soon)
+    .or("late_business_at.is.null,late_customer_at.is.null");
+  if (only) query = query.eq("business_agent_id", only);
+  const { data } = await query.limit(100);
+  // Each warning is claimed first: only the run that sets it sends it.
+  const claim = async (id: string, column: "late_business_at" | "late_customer_at") =>
+    Boolean((await db.from("orders").update(column === "late_business_at" ? { late_business_at: now.toISOString() } : { late_customer_at: now.toISOString() }).eq("id", id).is(column, null).select("id").maybeSingle()).data);
+  let n = 0;
+  for (const o of (data ?? []) as unknown as OrderRow[]) {
+    const late = lateness(o, now);
+    if (late.business && !o.late_business_at && (await claim(o.id, "late_business_at"))) { await announce(o, "late_business"); n++; }
+    if (late.customer && !o.late_customer_at && (await claim(o.id, "late_customer_at"))) { await announce(o, "late_customer"); n++; }
   }
   return n;
 }

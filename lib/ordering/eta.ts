@@ -114,3 +114,49 @@ export function withRoom(w: When, way: Way, s: { hours: Hours; notice_minutes: n
 
 /** "Yes", "ok", "sure, then": a yes to "shall I make it then?". */
 export const isYes = (text: string) => text.trim().length <= 40 && /^(yes|yeah|yep|yup|ok|okay|sure|fine|please|go ahead|do it|perfect|great|sounds good|that works|that'?s (fine|ok|good|great)|then)\b/i.test(text.trim());
+
+// ---------------------------------------------------------------- late orders
+
+/** The business is reminded this long before a delivery's window if it isn't out yet. */
+export const OUT_BY_MINUTES = 10;
+/** The customer is told it's late this long after it was due. */
+export const LATE_GRACE_MINUTES = 10;
+
+/**
+ * Is this order late, for each side? The business: a delivery not out 10 minutes before its window,
+ * a pickup not ready at its time. The customer: 10 minutes after it was due (a delivery's window end,
+ * or the arrival time the business gave when it went out; a pickup's time while it still isn't ready).
+ */
+export function lateness(o: { status: string; fulfilment: { type: string; at?: string; until?: string; eta?: string } }, now: Date): { business: boolean; customer: boolean } {
+  const at = o.fulfilment.at ? Date.parse(o.fulfilment.at) : NaN;
+  if (Number.isNaN(at)) return { business: false, customer: false };
+  const t = now.getTime();
+  const delivery = o.fulfilment.type === "delivery";
+  const business = o.status === "accepted" && t >= (delivery ? at - OUT_BY_MINUTES * 60_000 : at);
+  const due = delivery ? Date.parse((o.status === "ready" && o.fulfilment.eta) || o.fulfilment.until || o.fulfilment.at!) : at;
+  const open = delivery ? o.status === "accepted" || o.status === "ready" : o.status === "accepted";
+  return { business, customer: open && !Number.isNaN(due) && t >= due + LATE_GRACE_MINUTES * 60_000 };
+}
+
+// ---------------------------------------------------------------- how long orders really take
+
+/** The times a business can set ("Ready for pickup in", "Delivered in"). */
+export const NOTICE_CHOICES = [10, 15, 20, 25, 30, 35, 40, 45, 60, 90, 120];
+/** Enough orders to say how long they really take. */
+export const MIN_SAMPLES = 10;
+
+/** The typical time (the median, to the nearest 5 minutes) of at least 10 orders; odd ones (over 4 hours) left out. */
+export function typicalMinutes(samples: number[]): { minutes: number; orders: number } | null {
+  const ok = samples.filter((m) => m > 0 && m <= 240).sort((a, b) => a - b);
+  if (ok.length < MIN_SAMPLES) return null;
+  const mid = Math.floor(ok.length / 2);
+  const median = ok.length % 2 ? ok[mid] : (ok[mid - 1] + ok[mid]) / 2;
+  return { minutes: Math.max(5, Math.round(median / 5) * 5), orders: ok.length };
+}
+
+/** What to suggest instead of the setting: the nearest choice to what really happens, if it's 10 minutes or more off. */
+export function suggestedNotice(actual: number, setting: number): number | null {
+  if (Math.abs(actual - setting) < 10) return null;
+  const nearest = NOTICE_CHOICES.reduce((best, c) => (Math.abs(c - actual) < Math.abs(best - actual) ? c : best), NOTICE_CHOICES[0]);
+  return nearest === setting ? null : nearest;
+}
