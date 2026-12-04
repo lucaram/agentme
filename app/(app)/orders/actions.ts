@@ -8,6 +8,9 @@ import { orderingOf } from "@/lib/ordering/store";
 import { startOfNextDay } from "@/lib/ordering/pickup";
 import { acceptOrder, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady } from "@/lib/orders/lifecycle";
 
+/** How long busy mode lasts. */
+const BUSY_FOR_MS = 60 * 60_000;
+
 /** The customer cancels before the business accepts (a paid order is refunded in full). */
 export async function cancelOrderAction(orderId: string): Promise<{ error?: string }> {
   const { user } = await requireAgent();
@@ -27,21 +30,36 @@ export async function confirmNewTimeAction(orderId: string): Promise<{ error?: s
 }
 
 /**
- * The business (anyone working for it) moves an order on: accept (for the time planned, or `later`
- * minutes later), decline (refunded), ready, collected.
+ * The business (anyone working for it) moves an order on: accept (for the time planned, or `minutes`
+ * later), decline (refunded), ready (a delivery: out, arriving in about `minutes`), collected.
  */
-export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected", reason = "", later = 0): Promise<{ error?: string }> {
+export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected", reason = "", minutes = 0): Promise<{ error?: string }> {
   const { agent } = await requireAgent();
   if (agent.type !== "business" || !z.uuid().safeParse(orderId).success) return { error: "Not found." };
   const result =
-    step === "accept" ? await acceptOrder(orderId, agent.id, Number(later) || 0)
+    step === "accept" ? await acceptOrder(orderId, agent.id, Number(minutes) || 0)
     : step === "decline" ? await declineOrder(orderId, agent.id, String(reason ?? ""))
-    : step === "ready" ? await markReady(orderId, agent.id)
+    : step === "ready" ? await markReady(orderId, agent.id, Number(minutes) || 0)
     : step === "collected" ? await markCollected(orderId, agent.id)
     : { error: "Not found." };
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/business");
   return result;
+}
+
+/**
+ * Busy: new orders take 15 or 30 minutes longer for the next hour ("as soon as possible" and the
+ * earliest time both move), or back to normal. Anyone working for the business can.
+ */
+export async function busyOrdersAction(choice: "15" | "30" | "off"): Promise<{ error?: string; busy?: { extra: number; until: string } | null }> {
+  const { agent } = await requireAgent();
+  if (agent.type !== "business" || !["15", "30", "off"].includes(choice)) return { error: "Not found." };
+  const settings = await orderingOf(agent.id);
+  if (!settings.enabled) return { error: "You aren't taking orders." };
+  const busy = choice === "off" ? null : { extra: Number(choice), until: new Date(Date.now() + BUSY_FOR_MS).toISOString() };
+  await adminClient().from("business_ordering").update({ busy_extra_minutes: busy?.extra ?? 0, busy_until: busy?.until ?? null, updated_at: new Date().toISOString() }).eq("agent_id", agent.id);
+  revalidatePath("/business");
+  return { busy };
 }
 
 /**

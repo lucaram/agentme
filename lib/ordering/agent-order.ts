@@ -8,6 +8,7 @@ import { publicCatalog } from "./store";
 import { fromMinor } from "./catalog";
 import { localToday, pickupProblem, timesFor, zonedToUtc } from "./pickup";
 import { asapWhen, fullLabel, isYes, soonestPossible, whenLabel, windowAt } from "./eta";
+import { roomFor } from "./capacity";
 import { OrderParseSchema, menuEntries, menuText, pickFromOptions, quantityFor, quantityIn, resolveOrder, unclearQuestion } from "./order-parse";
 import { businessArea, namedBusiness, wantsToOrder } from "./business-name";
 import { threadFor } from "@/lib/agents/thread-context";
@@ -220,7 +221,7 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
   const times = timesFor(s, way);
   const asked = opts.at ? new Date(opts.at) : parsed.time ? zonedToUtc(parsed.time, s.timezone) : null;
   if ((opts.at || parsed.time) && (!asked || Number.isNaN(asked.getTime()))) return ask(way === "pickup" ? `What time do you want to pick it up from ${at$}?` : `What time do you want it delivered?`, { way });
-  const when = asked ? windowAt(asked, way) : asapWhen(now, way, times.notice_minutes);
+  let when = asked ? windowAt(asked, way) : asapWhen(now, way, times.notice_minutes);
   const problem = pickupProblem(new Date(when.at), times, now, way);
   if (problem) {
     // Not possible: offer the soonest time that is ("shall I make it then?"; a yes completes the order).
@@ -228,6 +229,14 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
     const lead = when.asap ? `${at$} isn't ${way === "pickup" ? "doing pickups" : "delivering"} right now.` : problem;
     return ask(soonest ? `${lead} ${when.asap ? "The earliest is" : "Shall I make it"} ${fullLabel(windowAt(soonest, way), s.timezone)}${when.asap ? ": shall I make it then?" : "?"} Or tell me another time.` : `${lead} What time would suit you?`, { way, suggest_at: soonest?.toISOString() });
   }
+  // The business takes only so many orders in each 15 minutes: "as soon as possible" moves to the next
+  // window with room; a time they chose that's full gets the earliest with room, to say yes to.
+  const roomy = await roomFor(catalog.agentId, s, way, when, now);
+  if (!roomy) return ask(`${at$} is fully booked for the next day. Would you like another time?`, { way });
+  const later = roomy.at !== when.at;
+  if (later && !when.asap) return ask(`${at$} is fully booked at ${fullLabel(when, s.timezone)}. The earliest with room is ${fullLabel(roomy, s.timezone)}: shall I make it then? Or tell me another time.`, { way, suggest_at: roomy.at });
+  when = roomy;
+  const busyNote = when.asap && (later || s.busy) ? `\n(${at$} is busy right now, so it's a little longer than usual.)` : "";
 
   const items = totalOf(lines);
   const fee = way === "delivery" ? s.delivery_fee : 0;
@@ -248,7 +257,7 @@ export async function draftOrder(opts: { buyer: { id: string; owner_id: string; 
     + (soldOut.length ? `\n(${soldOutText} I left ${soldOut.length === 1 ? "it" : "them"} out.)` : "");
   // A one-line summary: the card under it shows the items.
   const how = way === "pickup" ? `pickup ${draft.at_label}` : `delivered ${draft.at_label} to ${chosen!.label}`;
-  await say(`🛒 Your order from ${business.display_name}: ${money(total, currency)}, ${how}. Approve it with your passkey and pay, and I'll send it to ${at$}.${missing}`, draft as unknown as Record<string, unknown>);
+  await say(`🛒 Your order from ${business.display_name}: ${money(total, currency)}, ${how}. Approve it with your passkey and pay, and I'll send it to ${at$}.${busyNote}${missing}`, draft as unknown as Record<string, unknown>);
   return true;
 }
 

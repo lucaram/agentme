@@ -27,6 +27,9 @@ export async function orderingOf(agentId: string): Promise<OrderingSettings> {
     menu: data.menu === "some" ? "some" : "all",
     // A pause that has ended is no pause.
     paused_until: data.paused_until && Date.parse(data.paused_until) > Date.now() ? data.paused_until : null,
+    // Busy for a while: over when the time's up.
+    busy: data.busy_extra_minutes > 0 && data.busy_until && Date.parse(data.busy_until) > Date.now() ? { extra: data.busy_extra_minutes, until: data.busy_until } : null,
+    slot_capacity: data.slot_capacity ?? null,
   };
 }
 

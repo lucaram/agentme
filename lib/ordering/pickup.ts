@@ -57,9 +57,11 @@ export function pickupProblem(at: Date, s: { hours: Hours; notice_minutes: numbe
   return null;
 }
 
-/** The hours and notice that apply to this way of getting an order. */
-export const timesFor = (s: OrderingSettings, way: "pickup" | "delivery") =>
-  way === "pickup" ? { hours: s.hours, notice_minutes: s.notice_minutes, timezone: s.timezone } : { hours: s.delivery_hours, notice_minutes: s.delivery_notice_minutes, timezone: s.timezone };
+/** The hours and notice that apply to this way of getting an order (plus the extra time while the business is busy). */
+export const timesFor = (s: Pick<OrderingSettings, "hours" | "delivery_hours" | "notice_minutes" | "delivery_notice_minutes" | "timezone"> & { busy?: OrderingSettings["busy"] }, way: "pickup" | "delivery", now = new Date()) => {
+  const extra = s.busy && Date.parse(s.busy.until) > now.getTime() ? s.busy.extra : 0;
+  return way === "pickup" ? { hours: s.hours, notice_minutes: s.notice_minutes + extra, timezone: s.timezone } : { hours: s.delivery_hours, notice_minutes: s.delivery_notice_minutes + extra, timezone: s.timezone };
+};
 
 /** "Fri 4 Dec, 19:00" in the business's zone. */
 export const pickupLabel = (at: Date, timeZone: string) => new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at).replace(" at", ",");

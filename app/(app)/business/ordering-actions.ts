@@ -72,6 +72,7 @@ export async function saveOrderingAction(input: z.input<typeof OrderingInput>): 
     delivery: s.delivery, delivery_areas: s.delivery_areas, delivery_fee: toMinor(s.delivery_fee, currency), delivery_min_order: toMinor(s.delivery_min_order, currency),
     delivery_notice_minutes: s.delivery_notice_minutes, delivery_hours: s.delivery_hours,
     pickup_same_as_opening: s.pickup_same_as_opening, delivery_same_as_pickup: s.delivery_same_as_pickup, menu: s.menu,
+    slot_capacity: s.slot_capacity,
   });
   if (error) return { error: "Couldn't save your ordering settings. Please try again." };
   revalidatePath("/business");

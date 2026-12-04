@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { asapWhen, fullLabel, isYes, later, refreshed, soonestPossible, timesLabel, whenLabel, whenOf, windowAt } from "@/lib/ordering/eta";
+import { asapWhen, fullLabel, isYes, later, refreshed, slotOf, soonestPossible, timesLabel, whenLabel, whenOf, windowAt, withRoom } from "@/lib/ordering/eta";
+import { timesFor } from "@/lib/ordering/pickup";
 
 const TZ = "Europe/London";
 // Friday 4 December 2026, 18:42 in London (GMT, so UTC too).
@@ -47,6 +48,29 @@ describe("when an order arrives", () => {
     expect(soonestPossible(new Date("2026-12-04T18:50:00Z"), s, NOW)?.toISOString()).toBe("2026-12-04T19:30:00.000Z");
     // No hours at all: nothing.
     expect(soonestPossible(NOW, { ...s, hours: {} }, NOW)).toBeNull();
+  });
+
+  it("most orders per 15 minutes: a full window moves the order to the next one with room", () => {
+    const s = { hours: HOURS, notice_minutes: 45, timezone: TZ };
+    const asap = asapWhen(NOW, "delivery", 45); // 19:30–19:45
+    expect(withRoom(asap, "delivery", s, NOW, ["2026-12-04T19:31:00.000Z"], null)).toBe(asap);
+    expect(withRoom(asap, "delivery", s, NOW, ["2026-12-04T19:31:00.000Z"], 2)).toBe(asap);
+    // 19:30 window full (2 of 2), 19:45 full too: 20:00–20:15, still "as soon as possible".
+    const taken = ["2026-12-04T19:30:00.000Z", "2026-12-04T19:40:00.000Z", "2026-12-04T19:45:00.000Z", "2026-12-04T19:50:00.000Z", "2026-12-04T20:20:00.000Z"];
+    expect(withRoom(asap, "delivery", s, NOW, taken, 2)).toEqual({ at: "2026-12-04T20:00:00.000Z", until: "2026-12-04T20:15:00.000Z", asap: true });
+    // Full right up to closing (22:00 is the last time): Saturday at noon.
+    const late = windowAt(new Date("2026-12-04T21:45:00Z"), "pickup");
+    expect(withRoom(late, "pickup", s, new Date("2026-12-04T20:00:00Z"), ["2026-12-04T21:45:00.000Z"], 1)).toEqual({ at: "2026-12-04T22:00:00.000Z" });
+    expect(withRoom(late, "pickup", s, new Date("2026-12-04T20:00:00Z"), ["2026-12-04T21:45:00.000Z", "2026-12-04T22:00:00.000Z"], 1)).toEqual({ at: "2026-12-05T12:00:00.000Z" });
+    expect(slotOf(Date.parse("2026-12-04T19:44:59Z"))).toBe(Date.parse("2026-12-04T19:30:00Z"));
+  });
+
+  it("busy: new orders need more notice while it lasts", () => {
+    const s = { hours: HOURS, delivery_hours: HOURS, notice_minutes: 20, delivery_notice_minutes: 45, timezone: TZ };
+    expect(timesFor({ ...s, busy: { extra: 30, until: "2026-12-04T19:42:00Z" } }, "pickup", NOW).notice_minutes).toBe(50);
+    expect(timesFor({ ...s, busy: { extra: 15, until: "2026-12-04T19:42:00Z" } }, "delivery", NOW).notice_minutes).toBe(60);
+    expect(timesFor({ ...s, busy: { extra: 30, until: "2026-12-04T18:00:00Z" } }, "pickup", NOW).notice_minutes).toBe(20);
+    expect(timesFor(s, "delivery", NOW).notice_minutes).toBe(45);
   });
 
   it("hears a yes", () => {
