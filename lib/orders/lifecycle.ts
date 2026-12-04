@@ -12,6 +12,7 @@ import { hasVerifiedPhone } from "@/lib/ordering/buyer";
 import { districtOf, isDeliveryLine, itemsTotal } from "@/lib/ordering/delivery";
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
 import { orderingOf } from "@/lib/ordering/store";
+import { roomFor } from "@/lib/ordering/capacity";
 import { CONFIRM_WITHIN_MS, LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, whenOf } from "@/lib/ordering/eta";
 
 /**
@@ -25,7 +26,12 @@ export const ACCEPT_WITHIN_MS = 15 * 60_000;
 /** `time_proposed`: the business can do it only later than planned (more than 15 minutes), and the customer is asked (until accept_by). */
 export type OrderStatus = "awaiting_payment" | "paid" | "time_proposed" | "accepted" | "ready" | "collected" | "declined" | "cancelled" | "expired";
 /** How and when: `at` (to `until`, a delivery's window), `asap`, `later` (minutes the business added), and a later time `proposed`. */
-export type Fulfilment = { type: string; at?: string; until?: string; asap?: boolean; later?: number; district?: string; proposed?: { at: string; until?: string; later?: number } };
+export type Fulfilment = { type: string; at?: string; until?: string; asap?: boolean; later?: number; district?: string; proposed?: { at: string; until?: string; later?: number };
+  /** A delivery on its way: arriving around `eta` (`eta_minutes` after it left). */
+  eta?: string; eta_minutes?: number };
+
+/** "Arrives in about …" when a delivery goes out. */
+export const ARRIVE_CHOICES = [10, 20, 30, 45, 60] as const;
 export type OrderRow = {
   id: string; buyer_user_id: string | null; buyer_agent_id: string | null; business_agent_id: string; mandate_id: string; status: OrderStatus;
   currency: string; total_amount: number; lines: CartLine[]; fulfilment: Fulfilment; shared: OrderShared; personal_removed_at?: string | null;
@@ -72,9 +78,12 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
   if (f.type !== "pickup" && f.type !== "delivery") return { error: "This order can't be placed." };
   if (!(f.type === "delivery" ? s.delivery : s.pickup)) return { error: `This business doesn't do ${f.type === "delivery" ? "deliveries" : "pickups"} right now.` };
   // "As soon as possible" is from now; a chosen time must still work.
-  const when = refreshed(f, f.type, timesFor(s, f.type).notice_minutes, new Date());
-  const timeProblem = pickupProblem(new Date(when.at), timesFor(s, f.type), new Date(), f.type);
+  const fresh = refreshed(f, f.type, timesFor(s, f.type).notice_minutes, new Date());
+  const timeProblem = pickupProblem(new Date(fresh.at), timesFor(s, f.type), new Date(), f.type);
   if (timeProblem) return { error: timeProblem };
+  // Room in that window ("as soon as possible" moves to the next with room; a chosen time doesn't move).
+  const when = await roomFor(catalog.agentId, s, f.type, fresh);
+  if (!when || (when.at !== fresh.at && !fresh.asap)) return { error: "That time is now fully booked. Please choose another time." };
   if (f.type === "delivery") {
     const address = mandate.shared.address;
     if (!address || !mandate.shared.phone || districtOf(address.postcode) !== f.district || !s.delivery_areas.includes(f.district)) return { error: "This business doesn't deliver to that address." };
@@ -210,8 +219,11 @@ export const declineOrder = (orderId: string, businessAgentId: string, reason: s
   return {};
 });
 
-export const markReady = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) => {
-  const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString() });
+/** Ready to collect; a delivery: out for delivery, arriving in about `arriveInMinutes` (or not said). */
+export const markReady = (orderId: string, businessAgentId: string, arriveInMinutes = 0) => byBusiness(orderId, businessAgentId, async (o) => {
+  if (arriveInMinutes && (o.fulfilment.type !== "delivery" || !(ARRIVE_CHOICES as readonly number[]).includes(arriveInMinutes))) return { error: "Choose when it'll arrive." };
+  const eta = arriveInMinutes ? { eta: new Date(Date.now() + arriveInMinutes * 60_000).toISOString(), eta_minutes: arriveInMinutes } : {};
+  const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString(), ...(arriveInMinutes ? { fulfilment: asJson({ ...o.fulfilment, ...eta }) } : {}) });
   if (!done) return { error: "Accept the order first." };
   await announce(done, "ready");
   return {};

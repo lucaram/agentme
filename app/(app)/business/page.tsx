@@ -262,9 +262,10 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               <OrderingEditor
                 settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.own_pickup_hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
                   pickup: ordering.pickup, delivery: ordering.delivery, delivery_areas: ordering.delivery_areas.join(", "), delivery_fee: fromMinor(ordering.delivery_fee, ordering.currency), delivery_min_order: fromMinor(ordering.delivery_min_order, ordering.currency), delivery_notice_minutes: ordering.delivery_notice_minutes, delivery_hours: ordering.own_delivery_hours,
-                  pickup_same_as_opening: ordering.pickup_same_as_opening, delivery_same_as_pickup: ordering.delivery_same_as_pickup, menu: ordering.menu }}
+                  pickup_same_as_opening: ordering.pickup_same_as_opening, delivery_same_as_pickup: ordering.delivery_same_as_pickup, menu: ordering.menu, slot_capacity: ordering.slot_capacity }}
                 opening={{ hours: ordering.opening_hours, text: formatHours(ordering.opening_hours) }}
                 pausedUntil={ordering.paused_until}
+                busy={ordering.busy}
                 items={orderingItems}
                 payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled), disconnected: !stripeAccount && (await stripeDisconnected(agent.id)), owner: user.businessRole === "owner" }}
               />

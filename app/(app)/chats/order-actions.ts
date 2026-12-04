@@ -11,6 +11,7 @@ import { buildCartMandate } from "@/lib/mandates/cart";
 import { approvalOptions, approveMandate, createMandate } from "@/lib/mandates/store";
 import { publicCatalog } from "@/lib/ordering/store";
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
+import { roomFor } from "@/lib/ordering/capacity";
 import { LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, timesLabel, whenLabel, whenOf } from "@/lib/ordering/eta";
 import { orderingOf } from "@/lib/ordering/store";
 import { addressLine, deliveryLine, districtOf, sharedAddress } from "@/lib/ordering/delivery";
@@ -58,9 +59,12 @@ export async function prepareOrderAction(messageId: string, choice: { addressId?
   const changed = draft.lines.find((l) => prices.get(l.variant_id) !== l.unit_amount);
   if (changed) return { error: `${changed.title} has changed or isn't available. Ask me again for an up-to-date order.` };
   // "As soon as possible" is from now (the card may have waited a while); a chosen time must still work.
-  const when = refreshed({ at: draft.at, until: draft.until, asap: draft.asap }, way, timesFor(s, way).notice_minutes, new Date());
-  const problem = pickupProblem(new Date(when.at), timesFor(s, way), new Date(), way);
+  const fresh = refreshed({ at: draft.at, until: draft.until, asap: draft.asap }, way, timesFor(s, way).notice_minutes, new Date());
+  const problem = pickupProblem(new Date(fresh.at), timesFor(s, way), new Date(), way);
   if (problem) return { error: `${problem} Ask me again with a new time.` };
+  // Still room in that window (the business takes only so many orders in each 15 minutes)?
+  const when = await roomFor(catalog.agentId, s, way, fresh);
+  if (!when || (when.at !== fresh.at && !fresh.asap)) return { error: `@${draft.business.handle} is now fully booked at that time. Ask me again for another time.` };
   if (when.at !== draft.at) await setDraft(messageId, { ...draft, at: when.at, until: when.until, at_label: whenLabel(when, s.timezone) });
 
   // For a pickup, the business learns only the name to hand it over to; for a delivery, also where and a number to call.
@@ -134,6 +138,10 @@ export type OrderCard = {
   later_options: { minutes: number; label: string; ask: boolean }[];
   /** A later time the business proposed, waiting for the customer's OK (until accept_by). */
   proposed: { label: string; later: number } | null;
+  /** A delivery on its way: arriving around ("19:52"), if the business said. */
+  eta_label: string | null;
+  /** For the business: new orders take longer for a while (busy mode). */
+  busy: { extra: number; until: string } | null;
   currency: string; total: number; lines: { title: string; quantity: number; amount: number }[];
   /** It was paid (so a closed order is refunded); refunded once the refund went through. */
   paid: boolean; refunded: boolean; reason: string | null; name: string | null;
@@ -172,6 +180,8 @@ export async function orderCardAction(orderId: string): Promise<OrderCard | Fail
     later: order.fulfilment.later ?? 0,
     later_options: side === "business" && order.status === "paid" && when ? LATER_CHOICES.map((minutes) => ({ minutes, label: timesLabel(later(when, minutes), tz, now), ask: minutes > SMALL_DELAY_MINUTES })) : [],
     proposed: proposed ? { label: timesLabel(proposed, tz, now), later: proposed.later ?? 0 } : null,
+    eta_label: order.fulfilment.eta ? new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(order.fulfilment.eta)) : null,
+    busy: side === "business" ? settings.busy : null,
     currency: order.currency, total: order.total_amount, lines: order.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: l.unit_amount * l.quantity })),
     paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,
     delivery: delivery ? { district: order.fulfilment.district ?? null, address: a ? addressLine(a) : null, phone: order.shared.phone ?? null, instructions: a?.instructions || null, removed: Boolean(order.personal_removed_at) } : null,

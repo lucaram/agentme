@@ -84,5 +84,33 @@ export function soonestPossible(from: Date, s: { hours: Hours; notice_minutes: n
   return candidates.sort((a, b) => a.getTime() - b.getTime()).find((c) => pickupProblem(c, s, now) === null) ?? null;
 }
 
+/** Capacity is counted per 15-minute window (":00", ":15", ":30", ":45"). */
+export const SLOT_MINUTES = 15;
+const SLOT_MS = SLOT_MINUTES * 60_000;
+export const slotOf = (ms: number) => Math.floor(ms / SLOT_MS) * SLOT_MS;
+
+/**
+ * The same order, in a window with room: unchanged when there's no limit or its window isn't full;
+ * otherwise the next window with room that the business's hours and notice allow (up to a day on).
+ * `taken`: the times of the business's open orders. Null when there's no room at all.
+ */
+export function withRoom(w: When, way: Way, s: { hours: Hours; notice_minutes: number; timezone: string }, now: Date, taken: string[], capacity: number | null): When | null {
+  if (!capacity) return w;
+  const count = new Map<number, number>();
+  for (const at of taken) { const t = Date.parse(at); if (!Number.isNaN(t)) count.set(slotOf(t), (count.get(slotOf(t)) ?? 0) + 1); }
+  let at = Date.parse(w.at);
+  for (let step = 0; step < 4 * 24 * 2; step++) {
+    if (pickupProblem(new Date(at), s, now) !== null) {
+      const next = soonestPossible(new Date(at), s, now);
+      if (!next) return null;
+      at = next.getTime();
+      continue;
+    }
+    if ((count.get(slotOf(at)) ?? 0) < capacity) return at === Date.parse(w.at) ? w : { ...windowAt(new Date(at), way, w.asap), ...(w.later ? { later: w.later } : {}) };
+    at = slotOf(at) + SLOT_MS;
+  }
+  return null;
+}
+
 /** "Yes", "ok", "sure, then": a yes to "shall I make it then?". */
 export const isYes = (text: string) => text.trim().length <= 40 && /^(yes|yeah|yep|yup|ok|okay|sure|fine|please|go ahead|do it|perfect|great|sounds good|that works|that'?s (fine|ok|good|great)|then)\b/i.test(text.trim());

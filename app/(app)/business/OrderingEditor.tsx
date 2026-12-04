@@ -14,10 +14,13 @@ type Settings = {
   enabled: boolean; notice_minutes: number; min_order: number; max_order: number; hours: Hours; contacts_only: boolean; currency: string;
   pickup: boolean; delivery: boolean; delivery_areas: string; delivery_fee: number; delivery_min_order: number; delivery_notice_minutes: number; delivery_hours: Hours;
   pickup_same_as_opening: boolean; delivery_same_as_pickup: boolean; menu: "all" | "some";
+  /** Most orders in any 15 minutes (null: no limit). */
+  slot_capacity: number | null;
 };
 export type Payments = { configured: boolean; connected: boolean; ready: boolean; /** Disconnected before (reconnecting uses the same account). */ disconnected?: boolean; /** Only the Owner connects and disconnects Stripe. */ owner?: boolean };
 
 const NOTICE = [10, 15, 20, 30, 45, 60, 90, 120];
+const CAPACITY = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
 const noticeLabel = (m: number) => (m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`);
 const open = (h: Hours) => DAYS.some((d) => h[d]?.length);
 
@@ -53,7 +56,7 @@ function HoursChoice({ name, same, sameLabel, sameSummary, onSame, hours, onHour
  * 3. How (pickup and delivery, following your opening hours unless you set different ones). "Start
  * taking orders" is ready when all three are; the rest is under More options.
  */
-export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null }) {
+export function OrderingEditor({ settings, items, payments, opening, pausedUntil = null, busy = null }: { settings: Settings; items: OrderingItem[]; payments: Payments; opening: { hours: Hours; text: string }; pausedUntil?: string | null; busy?: { extra: number; until: string } | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
@@ -116,7 +119,7 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
         <h3 className="font-medium">Take orders through your agent</h3>
         <span className={`rounded-full px-2 py-0.5 text-xs ${settings.enabled && !pausedUntil ? "bg-accent text-white dark:text-black" : "bg-accent-soft"}`} data-testid="ordering-status">{settings.enabled ? (pausedUntil ? "Paused" : "Taking orders") : `${[steps.payments, steps.menu, steps.how].filter(Boolean).length} of 3 done`}</span>
       </div>
-      {settings.enabled && <PauseOrders pausedUntil={pausedUntil} />}
+      {settings.enabled && <PauseOrders pausedUntil={pausedUntil} busy={busy} />}
       <p className="hint">Customers order and pay through their agent; orders arrive in your My Agent, where you accept them.</p>
 
       <Step n={1} done={steps.payments} title="Payments" summary={!payments.configured ? "Payments aren't available on this AGENTME yet." : payments.ready ? "Stripe connected · customers pay when they order, straight to your Stripe account. AGENTME takes no fee." : payments.connected ? "Stripe needs a few more details before you can take payments." : "Every order is paid when it's placed, straight to your own Stripe account. AGENTME takes no fee."}>
@@ -223,11 +226,12 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
       </Step>
 
       <details className="rounded-xl border border-border p-3" data-testid="ordering-more">
-        <summary className="cursor-pointer text-sm font-medium">More options <span className="font-normal text-muted">· how long orders take, order limits, who can order</span></summary>
+        <summary className="cursor-pointer text-sm font-medium">More options <span className="font-normal text-muted">· how long orders take, how many at once, order limits, who can order</span></summary>
         <div className="space-y-3 pt-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm"><span className="label">Ready for pickup in</span><select className="input" value={form.notice_minutes} onChange={(e) => set("notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
             <label className="text-sm"><span className="label">Delivered in (order to door)</span><select className="input" value={form.delivery_notice_minutes} onChange={(e) => set("delivery_notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
+            <label className="text-sm sm:col-span-2"><span className="label">Most orders in any 15 minutes</span><select className="input" value={form.slot_capacity ?? ""} onChange={(e) => set("slot_capacity", e.target.value ? Number(e.target.value) : null)} data-testid="slot-capacity"><option value="">No limit</option>{CAPACITY.map((n) => <option key={n} value={n}>{n} {n === 1 ? "order" : "orders"}</option>)}</select><span className="mt-1 block text-xs text-muted">Pickup and delivery together. When that many are due in the same 15 minutes, customers are offered the next time with room.</span></label>
             <label className="text-sm"><span className="label">Minimum order ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.min_order} onChange={(e) => set("min_order", Number(e.target.value))} /></label>
             <label className="text-sm"><span className="label">Most an order can be ({symbol.trim()})</span><input type="number" min={1} step="1" className="input" value={form.max_order} onChange={(e) => set("max_order", Number(e.target.value))} /></label>
           </div>

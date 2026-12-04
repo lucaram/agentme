@@ -7,6 +7,8 @@ import { businessOrderAction, cancelOrderAction, confirmNewTimeAction } from "..
 import { PauseOrders } from "@/components/business/PauseOrders";
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
+/** "Arrives in about…" (see ARRIVE_CHOICES). */
+const ARRIVE = [10, 20, 30, 45, 60];
 const MOVING = ["awaiting_payment", "paid", "time_proposed", "accepted", "ready"];
 
 function statusLine(o: OrderCard, business: string): [string, string] {
@@ -17,7 +19,7 @@ function statusLine(o: OrderCard, business: string): [string, string] {
       case "paid": return ["⏳", "New order · accept it"];
       case "time_proposed": return ["⏳", `Waiting for the customer to OK ${o.proposed?.label ?? "the new time"}`];
       case "accepted": return ["👍", delivery ? `Accepted · deliver ${o.times_label ?? ""}`.trim() : `Accepted · have it ready by ${o.times_label ?? ""}`.trim()];
-      case "ready": return delivery ? ["🛵", "Out for delivery"] : ["✅", "Ready · waiting to be collected"];
+      case "ready": return delivery ? ["🛵", `Out for delivery${o.eta_label ? ` · arriving around ${o.eta_label}` : ""}`] : ["✅", "Ready · waiting to be collected"];
       case "collected": return delivery ? ["🏠", "Delivered"] : ["🛍️", "Collected"];
       case "declined": return ["↩️", `You declined it${refunded}`];
       case "expired": return ["↩️", `Not accepted in time${refunded}`];
@@ -29,7 +31,7 @@ function statusLine(o: OrderCard, business: string): [string, string] {
     case "paid": return ["⏳", `Paid · waiting for ${business} to accept`];
     case "time_proposed": return ["⏰", `${business || "The business"} can do ${o.proposed?.label ?? "a later time"}: is that OK?`];
     case "accepted": return ["👍", o.times_label ? `Accepted · ${delivery ? "arriving" : "ready by"} ${o.times_label}` : "Accepted · being prepared"];
-    case "ready": return delivery ? ["🛵", "On its way"] : ["✅", "Ready to collect"];
+    case "ready": return delivery ? ["🛵", o.eta_label ? `On its way · arriving around ${o.eta_label}` : "On its way"] : ["✅", "Ready to collect"];
     case "collected": return delivery ? ["🏠", "Delivered"] : ["🛍️", "Collected"];
     case "declined": return ["↩️", `Declined${refunded}`];
     case "expired": return ["↩️", `Not accepted in time${refunded}`];
@@ -52,6 +54,8 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
   const [moreTime, setMoreTime] = useState<number | null>(null);
   // Acted on here: stays in view (with where the order stands now), even once it's past `onlyWhile`.
   const [touched, setTouched] = useState(false);
+  // A delivery going out: "arrives in about…" choices.
+  const [sending, setSending] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -82,7 +86,7 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
       setTouched(true);
       const r = await fn();
       if (r.error) setError(r.error);
-      else { setDeclining(false); setMoreTime(null); await load(); }
+      else { setDeclining(false); setMoreTime(null); setSending(false); await load(); }
     });
 
   if (!order) return onlyWhile ? null : error ? <p className="mt-2 text-xs text-danger" role="alert">{error}</p> : <p className="mt-2 text-xs text-muted">Loading the order…</p>;
@@ -159,9 +163,22 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
               </div>
             </div>
           )}
-          {(order.status === "accepted" || order.status === "ready") && (
+          {order.status === "accepted" && delivery && sending && (
+            <div className="space-y-2 rounded-xl border border-border p-2" data-testid="arrive-in">
+              <p className="text-xs">It&apos;s going out now. When will it arrive? {order.name ?? "The customer"} is told.</p>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-muted">In about</span>
+                {ARRIVE.map((m) => <button key={m} type="button" className="rounded-full border border-border px-2 py-0.5 hover:bg-accent-soft" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready", "", m))}>{m} min</button>)}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-ghost" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready"))} data-testid="arrive-unsaid">Out for delivery (don&apos;t say when)</button>
+                <button type="button" className="btn-ghost" disabled={pending} onClick={() => setSending(false)}>Back</button>
+              </div>
+            </div>
+          )}
+          {(order.status === "accepted" || order.status === "ready") && !sending && (
             <div className="flex flex-wrap gap-2">
-              {order.status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready"))}>{delivery ? "Out for delivery" : "Ready to collect"}</button>}
+              {order.status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => (delivery ? setSending(true) : act(() => businessOrderAction(orderId, "ready")))} data-testid="order-ready">{delivery ? "Out for delivery" : "Ready to collect"}</button>}
               <button type="button" className={order.status === "ready" ? "btn-primary" : "btn-ghost"} disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "collected"))}>{delivery ? "Delivered" : "Collected"}</button>
             </div>
           )}
@@ -186,7 +203,7 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
         </div>
       )}
       {!isBusiness && order.status === "awaiting_payment" && <p className="text-xs text-muted">Nothing reaches {business} until it&apos;s paid.</p>}
-      {isBusiness && MOVING.includes(order.status) && <PauseOrders pausedUntil={order.paused_until} compact onChange={() => void load()} />}
+      {isBusiness && MOVING.includes(order.status) && <PauseOrders pausedUntil={order.paused_until} busy={order.busy} compact onChange={() => void load()} />}
       <p className="text-xs"><Link href={`/orders/${orderId}`} className="text-muted underline" data-testid="order-receipt">Receipt</Link></p>
       {error && <p className="text-xs text-danger" role="alert">{error}</p>}
     </div>

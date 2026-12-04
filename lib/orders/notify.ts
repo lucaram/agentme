@@ -66,6 +66,7 @@ export async function announce(order: Order, event: OrderEvent) {
     const proposed = order.fulfilment.proposed ? timesLabel(whenOf(order.fulfilment.proposed)!, settings.timezone, now) : "";
     const confirmBy = order.accept_by ? new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(order.accept_by)) : "";
     const who = order.shared.name ?? "The customer";
+    const clock = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: settings.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
     // The business: a topic of its own for a paid order, with the card to act on it.
     let bizTopic = await businessThread(order.id, business.owner_id);
@@ -102,7 +103,9 @@ export async function announce(order: Order, event: OrderEvent) {
       new_time_confirmed: `👍 Great: ${at} is preparing your order, ${delivery ? `arriving ${t}` : `ready by ${t}`}. I'll tell you when it's ${delivery ? "on its way" : "ready"}.`,
       new_time_declined: `↩️ OK, I've cancelled your order with ${at}. You've been refunded ${money(order)} in full.`,
       new_time_expired: `↩️ You didn't confirm ${at}'s new time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
-      ready: delivery ? `🛵 Your order from ${at} is on its way.` : `✅ Your order from ${at} is ready to collect.`,
+      ready: delivery
+        ? `🛵 Your order from ${at} is on its way${order.fulfilment.eta && order.fulfilment.eta_minutes ? `: arriving in about ${order.fulfilment.eta_minutes} minutes (around ${clock(order.fulfilment.eta)})` : ""}.`
+        : `✅ Your order from ${at} is ready to collect.`,
       collected: delivery ? `🏠 Your order was delivered. Enjoy!` : `🛍️ Your order was collected. Enjoy!`,
       declined: `↩️ ${at} couldn't take your order${order.reason ? `: "${order.reason}"` : ""}. You've been refunded ${money(order)} in full.`,
       expired: `↩️ ${at} didn't answer in time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
