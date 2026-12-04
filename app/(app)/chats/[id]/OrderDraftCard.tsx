@@ -52,6 +52,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-soft" aria-hidden>{delivery ? "🛵" : "🛒"}</span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{draft.business.name}</span>
+          <span className="block text-xs text-muted" data-testid="order-business">@{draft.business.handle}{draft.business.area ? ` · ${draft.business.area}` : ""}</span>
           <span className="block text-xs text-muted">{delivery ? "Delivery" : "Pickup"} {draft.at_label}</span>
         </span>
       </div>

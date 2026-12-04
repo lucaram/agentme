@@ -1,4 +1,5 @@
 "use server";
+import { orderFromBusinessChat } from "@/lib/ordering/order-entry";
 import { prepareAvatar, commitAvatar, pruneAvatarFiles } from "@/lib/profile/avatar-server";
 import { businessAllows } from "@/lib/business/permissions";
 import { askTeam, askTeamForComparison } from "@/lib/business/ask-team";
@@ -154,7 +155,9 @@ export async function sendMessage(
         if (content) await offerProfileUpdates(agent, conversationId, content);
       });
     } else if (conv.kind === "agent_chat") {
-      await askAgent({ userId: user.id, agent, conversationId, text: content, reply });
+      // An order in the chat with a business (it's implied) starts in My Agent; anything else goes to its agent.
+      const target = !agentFiles && conv.target_agent ? await getAgentById(conv.target_agent) : null;
+      if (!(target && (await orderFromBusinessChat({ userId: user.id, buyer: agent, businessChatId: conversationId, business: target, text: content })))) await askAgent({ userId: user.id, agent, conversationId, text: content, reply });
     } else if (summoned) {
       if (agent.type === "business" && user.businessRole === "staff") {
         await postMessage({ conversationId, from: "human", userId: user.id, content, visibleTo: user.id });

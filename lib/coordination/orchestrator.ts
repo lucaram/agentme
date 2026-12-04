@@ -44,6 +44,7 @@ import { hotelsConfigured } from "@/lib/travel/liteapi";
 import { answerFlightRequest, answerHotelRequest } from "@/lib/travel/answer";
 import { answerEnergyRequest } from "@/lib/energy/answer";
 import { continueOrder, draftOrder } from "@/lib/ordering/agent-order";
+import { continueWhichBusiness, orderByName } from "@/lib/ordering/order-entry";
 import { WHICH_PLACE, placeNote } from "@/lib/research/place";
 import { placeFor } from "@/lib/research/usual-place";
 import type { Proposal } from "./schemas";
@@ -92,7 +93,8 @@ export async function handleOwnerMessage(opts: {
   // A file with no words: your agent says what it read.
   if (!text.trim() && files) return replyToOwner(agent, userId, conversationId, "What is this?", undefined, opts.here, files);
   // The answer to an order question ("12-inch", "at 7:30"): the order asked about, completed.
-  if (!files && (await continueOrder({ buyer: agent, conversationId, text }))) return;
+  // The answer to an order question ("Which Trattoria do you mean?", "Which naan?").
+  if (!files && ((await continueWhichBusiness({ buyer: agent, conversationId, text })) || (await continueOrder({ buyer: agent, conversationId, text })))) return;
   if (await preparePersonAsk({ userId, agent, conversationId, text })) return;
   // ↩ Reply: what the owner is replying to, for the agent (as data).
   const replyCtx = opts.reply ? quoteContext(opts.reply.author, opts.reply.text) : undefined;
@@ -163,6 +165,8 @@ export async function handleOwnerMessage(opts: {
     // About a file: your agent answers from it (nothing from it goes to a web search).
     if (files) return replyToOwner(agent, userId, conversationId, text, replyCtx, opts.here, files);
     // Public facts (weather, news, a score, a review) are looked up, with sources; everything else is a chat.
+    // An order to a business named without its @ ("…from Trattoria"): only one you know, or it asks which.
+    if (!files && (await orderByName({ buyer: agent, conversationId, text }))) return;
     if (!(await answerFromWeb(agent, userId, conversationId, text, opts.here, opts.reply?.text))) await replyToOwner(agent, userId, conversationId, text, replyCtx, opts.here);
     // A business named without its @ in a question: offer to ask its agent (only if you tap).
     return offerToAskBusiness(agent, conversationId, text);
