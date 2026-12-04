@@ -16,7 +16,7 @@ import type { OrderRow } from "./lifecycle";
  * notification that opens its topic. Never fails the step it reports on.
  */
 export type OrderEvent = "paid" | "accepted" | "declined" | "ready" | "collected" | "expired" | "cancelled_by_customer" | "cancelled_unpaid" | "unpaid" | "refunded_mismatch"
-  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired" | "late_business" | "late_customer" | "courier_booked";
+  | "time_proposed" | "new_time_confirmed" | "new_time_declined" | "new_time_expired" | "late_business" | "late_customer" | "courier_booked" | "courier_update";
 
 type Order = Pick<OrderRow, "id" | "status" | "buyer_user_id" | "buyer_agent_id" | "business_agent_id" | "total_amount" | "currency" | "reason" | "shared" | "fulfilment" | "lines" | "accept_by" | "payment_intent_id">;
 
@@ -114,8 +114,9 @@ export async function announce(order: Order, event: OrderEvent) {
       declined: `↩️ ${at} couldn't take your order${order.reason ? `: "${order.reason}"` : ""}. You've been refunded ${money(order)} in full.`,
       expired: `↩️ ${at} didn't answer in time, so your order was cancelled and you've been refunded ${money(order)} in full.`,
       unpaid: `The payment wasn't finished, so nothing was ordered from ${at}.`,
+      courier_update: `🛵 Update on your order from ${at}${courier && !courier.own ? ` (with ${courier.name})` : ""}: ${order.fulfilment.eta ? `now arriving around ${clock(order.fulfilment.eta)}` : "it's on its way"}.${courier?.tracking_url ? " You can track it below." : ""}`,
       courier_booked: courier && !courier.own
-        ? `🛵 ${at} has booked ${courier.name} to deliver your order.${courier.tracking_url ? " You can track it below." : ""}`
+        ? `🛵 ${at} has booked ${courier.name} to deliver your order${order.fulfilment.eta ? `, arriving around ${clock(order.fulfilment.eta)}` : ""}.${courier.tracking_url ? " You can track it below." : ""}`
         : `🛵 ${at} is delivering your order with its own staff. You can track it below.`,
       late_customer: delivery
         ? (order.status === "ready" ? `⏰ Sorry, your order from ${at} is taking longer than expected. It's on its way, and I've let them know.` : `⏰ Sorry, your order from ${at} is running late: it was due ${t}. I've let them know. You can also message them in your chat with ${at}.`)
@@ -126,7 +127,7 @@ export async function announce(order: Order, event: OrderEvent) {
     if (text && order.buyer_user_id && order.buyer_agent_id) {
       const conversation = await getOrCreateMyAgentConversation(order.buyer_user_id);
       const { data: own } = await db.from("agent_threads").select("id").eq("order_id", order.id).eq("owner_id", order.buyer_user_id).maybeSingle();
-      await postMessage({ conversationId: conversation.id, from: "agent", agentId: order.buyer_agent_id, content: text, metadata: { kind: "order_update", order_id: order.id, event, ...((event === "courier_booked" || event === "ready") && courier?.tracking_url ? { tracking_url: courier.tracking_url } : {}) }, threadId: own?.id });
+      await postMessage({ conversationId: conversation.id, from: "agent", agentId: order.buyer_agent_id, content: text, metadata: { kind: "order_update", order_id: order.id, event, ...((event === "courier_booked" || event === "ready" || event === "courier_update") && courier?.tracking_url ? { tracking_url: courier.tracking_url } : {}) }, threadId: own?.id });
     }
 
     // The business: a note in its topic when the customer (or the clock) closed the order, and a notification

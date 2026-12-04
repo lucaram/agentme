@@ -239,6 +239,30 @@ export const setCourier = (orderId: string, businessAgentId: string, input: { ow
 });
 
 /**
+ * A courier's update, as the business confirmed it (from a message it forwarded to its agent): who's
+ * delivering, the tracking link, the arrival time, and whether it's been picked up. Picked up moves an
+ * accepted order to "on its way"; otherwise the details are kept and the customer told.
+ */
+export async function applyCourierUpdate(orderId: string, businessAgentId: string, u: { courier: Courier | null; eta: string | null; pickedUp: boolean }): Promise<{ error?: string }> {
+  return byBusiness(orderId, businessAgentId, async (o) => {
+    if (o.fulfilment.type !== "delivery") return { error: "Only a delivery has a courier." };
+    if (o.status !== "accepted" && o.status !== "ready") return { error: o.status === "collected" ? "This order was already delivered." : "Accept the order first." };
+    const etaMinutes = u.eta ? Math.max(1, Math.round((Date.parse(u.eta) - Date.now()) / 60_000)) : 0;
+    const fulfilment = asJson({ ...o.fulfilment, ...(u.courier ? { courier: u.courier } : {}), ...(u.eta ? { eta: u.eta, eta_minutes: etaMinutes } : {}) });
+    if (u.pickedUp && o.status === "accepted") {
+      const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString(), fulfilment });
+      if (!done) return { error: "This order changed: look at it again." };
+      await announce(done, "ready");
+      return {};
+    }
+    const { data } = await adminClient().from("orders").update({ fulfilment, updated_at: new Date().toISOString() }).eq("id", o.id).in("status", ["accepted", "ready"]).select("*").maybeSingle();
+    if (!data) return { error: "This order changed: look at it again." };
+    await announce(data as unknown as OrderRow, o.status === "ready" ? "courier_update" : "courier_booked");
+    return {};
+  });
+}
+
+/**
  * Ready to collect; a delivery: out for delivery, arriving in about `arriveInMinutes` (or not said),
  * with whoever is delivering it (if said here).
  */

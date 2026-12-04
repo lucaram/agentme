@@ -27,6 +27,7 @@ import { ProfileUpdate } from "./ProfileUpdate";
 import { ComparisonCard } from "./ComparisonCard";
 import { OrderDraftCard } from "./OrderDraftCard";
 import { OrderLive } from "./OrderLive";
+import { CourierReadCard } from "./CourierReadCard";
 import type { OrderDraft } from "@/lib/ordering/agent-order";
 import type { Comparison } from "@/lib/compare/comparison";
 import { BusinessSuggestion } from "./BusinessSuggestion";
@@ -211,6 +212,7 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
               {meta.kind === "order_update" && typeof meta.tracking_url === "string" && /^https:\/\//i.test(meta.tracking_url) && isMyAgent && (
                 <p className="mt-1 text-xs"><a href={meta.tracking_url} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full border border-border px-2.5 py-0.5 text-accent hover:bg-accent-soft" data-testid="track-link">Track it on {siteOf(meta.tracking_url)} <span aria-hidden>↗</span></a></p>
               )}
+              {meta.kind === "courier_read" && isMyAgent && !m.removed_at && <CourierReadCard messageId={m.id} status={String((m.metadata as { status?: string }).status ?? "")} />}
               {meta.kind === "order_update" && meta.event === "time_proposed" && isMyAgent && meta.order_id && <OrderLive orderId={meta.order_id} business="" onlyWhile="time_proposed" />}
               {meta.kind === "order_ask" && isMyAgent && (meta.link === "/settings/addresses" || meta.link === "/settings/privacy") && <p className="mt-1 text-xs"><Link href={meta.link} className="text-accent underline" data-testid="order-ask-link">{meta.link === "/settings/addresses" ? "My addresses" : "Verify your phone"}</Link></p>}
               {meta.kind === "order_draft" && isMyAgent && !m.removed_at && <OrderDraftCard messageId={m.id} draft={m.metadata as unknown as OrderDraft} />}

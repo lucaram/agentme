@@ -42,3 +42,23 @@ export function courierFrom(input: { own?: boolean; name?: string; tracking_url?
   if (name.length > NAME_MAX) return { error: `Keep the courier's name to ${NAME_MAX} characters.` };
   return { courier: { own: Boolean(input.own), name: input.own ? "own staff" : name, ...(tracking ? { tracking_url: tracking } : {}) } };
 }
+
+/** What a courier's message (pasted, forwarded or a screenshot) says about one delivery. */
+export type CourierRead = { is_courier_update: boolean; service: string; own_staff: boolean; tracking_url: string; arrival_time: string; arrives_in_minutes: number; picked_up: boolean };
+
+/** Web addresses written in a message (a tracking link must be one of these, never made up). */
+export const linksIn = (text: string) => [...text.matchAll(/https:\/\/[^\s<>"')\]]+/gi)].map((m) => m[0].replace(/[.,;:!?]+$/, ""));
+
+/** The mock reader (no AI): the service named, a link, "ETA 19:42" or "15 mins", "picked up / on the way". */
+export function mockCourierRead(text: string): CourierRead {
+  const t = text.toLowerCase();
+  const service = (["Uber Direct", "Uber", "Deliveroo", "Just Eat", "Stuart"] as const).find((s) => t.includes(s.toLowerCase())) ?? "";
+  const link = linksIn(text)[0] ?? "";
+  const at = t.match(/\b(?:eta|arriv\w*|by|at)\s*:?\s*(\d{1,2})[:.](\d{2})\b/);
+  const mins = t.match(/\b(\d{1,3})\s*(?:min|mins|minutes)\b/);
+  const pickedUp = /\b(picked up|collected|on (?:the|its|his|her|their) way|en route|heading to)\b/.test(t);
+  return {
+    is_courier_update: Boolean(service || link || at || pickedUp), service: service === "Uber" ? "Uber Direct" : service, own_staff: false,
+    tracking_url: link, arrival_time: at ? `${at[1].padStart(2, "0")}:${at[2]}` : "", arrives_in_minutes: mins ? Number(mins[1]) : 0, picked_up: pickedUp,
+  };
+}
