@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
-import { orderAlertsAction } from "@/app/(app)/alerts/actions";
-import { NOTIFICATION_EVENT } from "@/lib/notifications/types";
+import { NOTIFICATION_EVENT, type NotificationState } from "@/lib/notifications/types";
 
 const SEEN_KEY = "agentme-order-alarm-seen";
 const ALARM_TITLE = "🔔 New order!";
 
 /**
  * While AGENTME is open (any page): a new order to accept, or a courier job, plays a chime, and the tab's
- * title flashes until you look at it. Checked when notifications change, and every 15 seconds (also in a
- * background tab). Each one once per tab. Phones and closed tabs get a device alert instead (DeviceAlerts).
+ * title flashes until you look at it. Checked when the notification counts change, and every 15 seconds
+ * (also in a background tab): never just because you moved to another page. A plain GET (/api/alerts/orders),
+ * so it never holds up a page change. Each one once per tab. Phones and closed tabs get a device alert instead.
  */
 export function OrderAlarm() {
   useEffect(() => {
@@ -18,6 +18,8 @@ export function OrderAlarm() {
     let audio: AudioContext | null = null;
     let flashing: ReturnType<typeof setInterval> | null = null;
     let title = document.title;
+    let asking: AbortController | null = null;
+    let counts = "";
     const seen = (() => { try { return new Set<string>(JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? "[]")); } catch { return new Set<string>(); } })();
     const remember = () => { try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-50))); } catch { /* private mode: once per page instead */ } };
 
@@ -57,8 +59,20 @@ export function OrderAlarm() {
       }, 1000);
     };
     const looking = () => document.visibilityState === "visible" && document.hasFocus();
+    const ask = async (): Promise<{ id: string; text: string; link: string | null }[] | null> => {
+      if (asking) return null; // one at a time
+      asking = new AbortController();
+      try {
+        const res = await fetch("/api/alerts/orders", { cache: "no-store", signal: asking.signal });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      } finally {
+        asking = null;
+      }
+    };
     const check = async () => {
-      const waiting = await orderAlertsAction().catch(() => null);
+      const waiting = await ask();
       if (!live || !waiting) return;
       const fresh = waiting.filter((a) => !seen.has(a.id));
       if (!fresh.length) return;
@@ -68,12 +82,20 @@ export function OrderAlarm() {
       if (!looking()) flash(waiting.length);
     };
     const onLook = () => { if (looking()) stopFlash(); };
+    // The notifications refresh runs on every page change too: ask only when its counts actually changed.
+    const onNotifications = (e: Event) => {
+      const state = (e as CustomEvent<NotificationState>).detail;
+      const now = state?.accounts?.map((a) => `${a.agentId}:${a.notifications.total}:${a.notifications.attention}`).join("|") ?? "";
+      if (now === counts) return;
+      counts = now;
+      void check();
+    };
 
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
     window.addEventListener("focus", onLook);
     document.addEventListener("visibilitychange", onLook);
-    window.addEventListener(NOTIFICATION_EVENT, check);
+    window.addEventListener(NOTIFICATION_EVENT, onNotifications);
     void check();
     const timer = setInterval(check, 15_000);
     return () => {
@@ -84,7 +106,8 @@ export function OrderAlarm() {
       window.removeEventListener("keydown", unlock);
       window.removeEventListener("focus", onLook);
       document.removeEventListener("visibilitychange", onLook);
-      window.removeEventListener(NOTIFICATION_EVENT, check);
+      window.removeEventListener(NOTIFICATION_EVENT, onNotifications);
+      asking?.abort();
       void audio?.close().catch(() => undefined);
     };
   }, []);
