@@ -13,6 +13,7 @@ import { switchIdentityAction } from "./identity-actions";
 import { DeliveryTracker } from "@/components/chat/DeliveryTracker";
 import { MentionNotifications, MentionsButton } from "@/components/chat/MentionNotifications";
 import { OrderAlarm } from "@/components/alerts/OrderAlarm";
+import { NavLink } from "@/components/NavLink";
 import { SetupInvitation } from "@/components/onboarding/SetupInvitation";
 import { PresenceProvider } from "@/components/presence/PresenceProvider";
 import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard";
@@ -55,13 +56,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <ChatSearch />
         <nav className="-mx-1 mt-2 flex gap-1 overflow-x-auto pb-2 text-sm">
           {[...NAV.slice(0, 4), ...(agent.type === "business" ? ([["/business", "My Business"]] as const) : []), ...NAV.slice(4)].map(([href, label]) => (
-            <Fragment key={href}><Link href={href} className="flex items-center gap-1 rounded-full px-3 py-1 hover:bg-accent-soft">
+            <Fragment key={href}><NavLink href={href}>
               {label}
               {href === "/chats" && <ChatsBadge initial={unreadTotal} />}
               {href === "/contacts" && <TabBadge tab="contacts" initial={Number(actions?.contacts ?? 0)} />}
               {href === "/groups" && <TabBadge tab="groups" initial={Number(actions?.groups ?? 0)} />}
               {href === "/communities" && <TabBadge tab="communities" initial={Number(actions?.communities ?? 0)} />}
-            </Link>{href === "/chats" && <MentionsButton key={user.id} />}</Fragment>
+            </NavLink>{href === "/chats" && <MentionsButton key={user.id} />}</Fragment>
           ))}
         </nav>
       </header>

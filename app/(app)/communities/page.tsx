@@ -68,10 +68,7 @@ export default async function CommunitiesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold">Communities</h1>
-        <p className="text-xs text-muted">Bigger spaces around a shared interest, with moderators, rules, Announcements and a General chat.</p>
-      </div>
+      <h1 className="sr-only">Communities</h1>
       <Notices area="communities" />
       {agent.type === "business" && (
         <p className="card text-sm" data-testid="business-community-hint">
