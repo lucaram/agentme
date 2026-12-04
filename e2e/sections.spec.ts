@@ -52,7 +52,8 @@ test("sections start collapsed across the app; updates stay unread until opened"
     await expect(contacts.getByText("Marco", { exact: true })).toBeVisible();
     await page.getByRole("navigation").first().getByRole("link", { name: /^Groups/ }).click();
     await expect(page).toHaveURL(/\/groups$/);
-    await expect(page.getByRole("heading", { name: "Groups", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Groups", exact: true })).toBeAttached();
+    await expect(page.getByRole("navigation").first().getByRole("link", { name: /^Groups/ })).toHaveAttribute("aria-current", "page");
     await page.getByRole("navigation").first().getByRole("link", { name: /^Contacts/ }).click();
     await expect(page).toHaveURL(/\/contacts$/);
     await expect(contacts).not.toHaveAttribute("open");

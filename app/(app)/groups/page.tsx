@@ -37,11 +37,7 @@ export default async function GroupsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">Groups</h1>
-        </div>
-      </div>
+      <h1 className="sr-only">Groups</h1>
       <Notices area="groups" />
       <CreateGroupForm contacts={people} avatars={GROUP_AVATARS} />
 
