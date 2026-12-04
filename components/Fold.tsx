@@ -33,6 +33,8 @@ export function Fold({
       open={open || undefined}
       className="group scroll-mt-40 rounded-2xl border border-border bg-surface transition-shadow open:border-accent/60 open:bg-raised open:shadow-2xl open:ring-1 open:ring-black/10"
       data-testid={testId}
+      // A link to something inside (#id) makes the browser open it before React loads: that's expected.
+      suppressHydrationWarning
     >
       <summary className="flex items-center gap-3 px-5 py-4 sm:px-6">
         <span className="text-xl" aria-hidden>{icon}</span>
