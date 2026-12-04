@@ -43,6 +43,9 @@ const FLAG_LABEL: Record<string, string> = {
   off_topic: "↪️ possibly off-topic",
 };
 
+/** "amazon.co.uk" from a source's address. */
+const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./i, ""); } catch { return url.slice(0, 40); } };
+
 export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unreadId: string | null }) {
   const { messages, attachments, tasks, exchanges, proposals, steps, responses: stepResponses, claims, facts: myFacts, canReplyHere, canModerate } = bundle;
   const agent = bundle.agent; const user = { id: bundle.userId }; const id = bundle.conversationId;
@@ -183,10 +186,12 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
                 )}
               </div>
               {sources.length > 0 && !m.removed_at && (
-                <p className="mt-1 flex max-w-[85%] flex-wrap gap-x-3 gap-y-1 text-xs" data-testid="sources">
-                  {sources.map((s) => (
-                    <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline">
-                      🔗 {(s.title || s.url!.replace(/^https?:\/\/(www\.)?/i, "")).slice(0, 60)}
+                <p className="mt-1.5 flex max-w-[85%] flex-wrap items-center gap-1.5 text-xs" data-testid="sources">
+                  <span className="text-muted">Sources</span>
+                  {/* One chip per site, named by the site (page titles can be cut short or odd): the title is the tooltip. */}
+                  {sources.filter((s, i) => sources.findIndex((o) => siteOf(o.url!) === siteOf(s.url!)) === i).map((s) => (
+                    <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer nofollow" title={s.title || s.url} className="rounded-full border border-border px-2.5 py-0.5 text-accent hover:bg-accent-soft">
+                      {siteOf(s.url!)} <span aria-hidden>↗</span>
                     </a>
                   ))}
                 </p>
