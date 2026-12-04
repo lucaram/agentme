@@ -123,8 +123,8 @@ describe.skipIf(!dbUp)("ordering for delivery (live)", () => {
 
     await say("delivery");
     m = await last();
-    expect(meta(m)).toMatchObject({ kind: "order_ask", way: "delivery", link: "/settings/addresses" });
-    expect(m.content).toMatch(/^Where should @\S+ deliver it\? Add your address in My addresses/);
+    expect(meta(m)).toMatchObject({ kind: "order_ask", way: "delivery", link: "/settings/orders#addresses" });
+    expect(m.content).toMatch(/^Where should @\S+ deliver it\? Add your address in Settings → Orders & payments/);
   });
 
   it("an address outside the business's districts: says so, and offers pickup", async () => {

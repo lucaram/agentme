@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { adminClient } from "@/lib/supabase/admin";
 import { requireAgent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { isManagedLogin } from "@/lib/identities";
@@ -24,6 +25,7 @@ export default async function SettingsPage() {
   // Passkeys approve orders your agent prepares (personal accounts).
   const passkeys = personal && !agent.guest ? (await passkeysOf(user.id)).length : 0;
   const addresses = personal && !agent.guest ? (await listAddresses(user.id)).length : 0;
+  const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
   const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
@@ -50,7 +52,14 @@ export default async function SettingsPage() {
         }]
       : []),
     ...(personal && !agent.guest
-      ? [{ href: "/settings/passkeys", icon: "🔑", title: "Passkeys", summary: passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"} · approve orders with Face ID, a fingerprint or your PIN` : "Set one up to approve orders your agent prepares", testId: "passkeys-link" }, { href: "/settings/addresses", icon: "📍", title: "My addresses", summary: addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"} · private; shared only inside a delivery order you approve` : "Add one to have orders delivered", testId: "addresses-link" }]
+      ? [{
+          href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link",
+          summary: [
+            passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"}` : "No passkey yet",
+            addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"}` : "no address",
+            `offers from ${offers} ${offers === 1 ? "business" : "businesses"}`,
+          ].join(" · "),
+        }]
       : []),
     {
       href: "/settings/personalise",

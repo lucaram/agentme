@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { addChip, MAX_CUSTOM_TOPICS, type Topic } from "@/lib/profile/topics";
 import { saveAwayAction, saveTopicAction } from "./actions";
 import { AutoGrowTextarea } from "@/components/AutoGrowTextarea";
+import { CardSummary, SETTINGS_CARD, SETTINGS_CARD_BODY } from "@/components/SettingsCard";
 
 /** A topic card; the open one stands out (accent border, raised, shadow), and only one is open at a time (same name). */
-const CARD = "group rounded-2xl border border-border bg-surface transition-shadow open:border-accent/60 open:bg-raised open:shadow-2xl open:ring-1 open:ring-black/10";
+const CARD = SETTINGS_CARD;
 const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wide text-muted";
 
 type Message = { ok: boolean; text: string } | null;
@@ -27,21 +28,6 @@ function useSaver() {
 }
 
 // ------------------------------------------------------------- building blocks (one look for every card)
-
-/** The closed row: icon, title, what's saved (or ＋ Add), who sees it, arrow. */
-function CardSummary({ icon, title, value, share, accent }: { icon: string; title: string; /** What's saved ("" shows ＋ Add); leave out for no second line. */ value?: string; share: "👥" | "🔒" | null; accent?: string }) {
-  return (
-    <summary className="flex items-center gap-3 px-5 py-4 sm:px-6">
-      <span className="text-xl" aria-hidden>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className={`block text-sm font-semibold ${accent ?? ""}`}>{title}</span>
-        {value !== undefined && <span className={`block truncate text-xs ${value ? "text-muted" : "text-accent"}`}>{value || "＋ Add"}</span>}
-      </span>
-      {share && <span title={share === "👥" ? "Shared with contacts' agents when asked" : "Only your agent"}>{share}</span>}
-      <span className="text-muted transition group-open:rotate-90" aria-hidden>›</span>
-    </summary>
-  );
-}
 
 /** A labelled part of a card ("YOUR USUAL FREE TIMES", "WHO CAN SEE THIS"). */
 function Section({ title, htmlFor, children }: { title: string; htmlFor?: string; children: React.ReactNode }) {
@@ -112,7 +98,7 @@ function Chips({ chips, title, onPick }: { chips: string[]; title: string; onPic
 }
 
 const TEXTAREA = "input px-4 py-3 text-[15px] leading-6";
-const BODY = "space-y-6 border-t border-border px-5 py-5 sm:px-6";
+const BODY = SETTINGS_CARD_BODY;
 
 // ------------------------------------------------------------- cards
 
