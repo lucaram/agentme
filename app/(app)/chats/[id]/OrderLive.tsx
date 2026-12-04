@@ -5,6 +5,35 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { orderCardAction, type OrderCard } from "../order-actions";
 import { businessOrderAction, cancelOrderAction, confirmNewTimeAction } from "../../orders/actions";
 import { PauseOrders } from "@/components/business/PauseOrders";
+import { COURIER_SERVICES } from "@/lib/ordering/courier";
+
+type CourierForm = { choice: string; other: string; tracking_url: string };
+/** What the form sends: own staff, a service from the list, or another by name. */
+const courierOf = (c: CourierForm) => (c.choice === "own" ? { own: true, tracking_url: c.tracking_url } : { own: false, name: c.choice === "other" ? c.other : c.choice, tracking_url: c.tracking_url });
+
+/** Who's delivering it: own staff or a courier service (any: booked as the business always does), and an optional tracking link. */
+function CourierFields({ value, onChange, disabled }: { value: CourierForm; onChange: (c: CourierForm) => void; disabled: boolean }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" data-testid="courier-fields">
+      <label className="text-xs"><span className="label">Who&apos;s delivering it?</span>
+        <select className="input text-sm" value={value.choice} disabled={disabled} onChange={(e) => onChange({ ...value, choice: e.target.value })} data-testid="courier-choice">
+          <option value="own">Our own staff</option>
+          {COURIER_SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
+          <option value="other">Other…</option>
+        </select>
+      </label>
+      {value.choice === "other" && <label className="text-xs"><span className="label">Courier&apos;s name</span><input className="input text-sm" maxLength={40} value={value.other} disabled={disabled} onChange={(e) => onChange({ ...value, other: e.target.value })} placeholder="e.g. Fast Bikes" data-testid="courier-other" /></label>}
+      <label className="text-xs sm:col-span-2"><span className="label">Tracking link (optional)</span>
+        <input className="input text-sm" type="url" inputMode="url" maxLength={500} value={value.tracking_url} disabled={disabled} onChange={(e) => onChange({ ...value, tracking_url: e.target.value })} placeholder="https://… from the courier's app" data-testid="courier-tracking" />
+      </label>
+    </div>
+  );
+}
+
+/** "Track it on uber.com ↗": the site shown, so customers see where the link goes. */
+function TrackLink({ url, site }: { url: string; site: string | null }) {
+  return <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full border border-border px-2.5 py-0.5 text-xs text-accent hover:bg-accent-soft" data-testid="track-link">Track it{site ? ` on ${site}` : ""} <span aria-hidden>↗</span></a>;
+}
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
 /** "Arrives in about…" (see ARRIVE_CHOICES). */
@@ -19,7 +48,7 @@ function statusLine(o: OrderCard, business: string): [string, string] {
       case "paid": return ["⏳", "New order · accept it"];
       case "time_proposed": return ["⏳", `Waiting for the customer to OK ${o.proposed?.label ?? "the new time"}`];
       case "accepted": return ["👍", delivery ? `Accepted · deliver ${o.times_label ?? ""}`.trim() : `Accepted · have it ready by ${o.times_label ?? ""}`.trim()];
-      case "ready": return delivery ? ["🛵", `Out for delivery${o.eta_label ? ` · arriving around ${o.eta_label}` : ""}`] : ["✅", "Ready · waiting to be collected"];
+      case "ready": return delivery ? ["🛵", `Out for delivery${o.courier && !o.courier.own ? ` with ${o.courier.name}` : ""}${o.eta_label ? ` · arriving around ${o.eta_label}` : ""}`] : ["✅", "Ready · waiting to be collected"];
       case "collected": return delivery ? ["🏠", "Delivered"] : ["🛍️", "Collected"];
       case "declined": return ["↩️", `You declined it${refunded}`];
       case "expired": return ["↩️", `Not accepted in time${refunded}`];
@@ -31,7 +60,7 @@ function statusLine(o: OrderCard, business: string): [string, string] {
     case "paid": return ["⏳", `Paid · waiting for ${business} to accept`];
     case "time_proposed": return ["⏰", `${business || "The business"} can do ${o.proposed?.label ?? "a later time"}: is that OK?`];
     case "accepted": return ["👍", o.times_label ? `Accepted · ${delivery ? "arriving" : "ready by"} ${o.times_label}` : "Accepted · being prepared"];
-    case "ready": return delivery ? ["🛵", o.eta_label ? `On its way · arriving around ${o.eta_label}` : "On its way"] : ["✅", "Ready to collect"];
+    case "ready": return delivery ? ["🛵", `On its way${o.courier && !o.courier.own ? ` with ${o.courier.name}` : ""}${o.eta_label ? ` · arriving around ${o.eta_label}` : ""}`] : ["✅", "Ready to collect"];
     case "collected": return delivery ? ["🏠", "Delivered"] : ["🛍️", "Collected"];
     case "declined": return ["↩️", `Declined${refunded}`];
     case "expired": return ["↩️", `Not accepted in time${refunded}`];
@@ -56,6 +85,12 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
   const [touched, setTouched] = useState(false);
   // A delivery going out: "arrives in about…" choices.
   const [sending, setSending] = useState(false);
+  // "Courier booked?": who's delivering it, and where to track it.
+  const [booking, setBooking] = useState(false);
+  const [courier, setCourier] = useState<CourierForm>({ choice: "own", other: "", tracking_url: "" });
+  const editCourier = (o: OrderCard) => setCourier(o.courier
+    ? { choice: o.courier.own ? "own" : (COURIER_SERVICES as readonly string[]).includes(o.courier.name) ? o.courier.name : "other", other: o.courier.own || (COURIER_SERVICES as readonly string[]).includes(o.courier.name) ? "" : o.courier.name, tracking_url: o.courier.tracking_url ?? "" }
+    : { choice: "own", other: "", tracking_url: "" });
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -86,7 +121,7 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
       setTouched(true);
       const r = await fn();
       if (r.error) setError(r.error);
-      else { setDeclining(false); setMoreTime(null); setSending(false); await load(); }
+      else { setDeclining(false); setMoreTime(null); setSending(false); setBooking(false); await load(); }
     });
 
   if (!order) return onlyWhile ? null : error ? <p className="mt-2 text-xs text-danger" role="alert">{error}</p> : <p className="mt-2 text-xs text-muted">Loading the order…</p>;
@@ -165,24 +200,49 @@ export function OrderLive({ orderId, business, paymentUrl, showItems = false, on
           )}
           {order.status === "accepted" && delivery && sending && (
             <div className="space-y-2 rounded-xl border border-border p-2" data-testid="arrive-in">
-              <p className="text-xs">It&apos;s going out now. When will it arrive? {order.name ?? "The customer"} is told.</p>
+              <p className="text-xs">It&apos;s going out now. {order.name ?? "The customer"} is told who&apos;s bringing it and when.</p>
+              <CourierFields value={courier} onChange={setCourier} disabled={pending} />
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="text-muted">In about</span>
-                {ARRIVE.map((m) => <button key={m} type="button" className="rounded-full border border-border px-2 py-0.5 hover:bg-accent-soft" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready", "", m))}>{m} min</button>)}
+                {ARRIVE.map((m) => <button key={m} type="button" className="rounded-full border border-border px-2 py-0.5 hover:bg-accent-soft" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready", "", m, courierOf(courier)))}>{m} min</button>)}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="btn-ghost" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready"))} data-testid="arrive-unsaid">Out for delivery (don&apos;t say when)</button>
+                <button type="button" className="btn-ghost" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "ready", "", 0, courierOf(courier)))} data-testid="arrive-unsaid">Out for delivery (don&apos;t say when)</button>
                 <button type="button" className="btn-ghost" disabled={pending} onClick={() => setSending(false)}>Back</button>
               </div>
             </div>
           )}
-          {(order.status === "accepted" || order.status === "ready") && !sending && (
+          {delivery && (order.status === "accepted" || order.status === "ready") && !sending && (
+            booking ? (
+              <div className="space-y-2 rounded-xl border border-border p-2" data-testid="courier-booking">
+                <p className="text-xs">Booked a courier? Say who, and paste the tracking link from their app: {order.name ?? "the customer"} can follow it.</p>
+                <CourierFields value={courier} onChange={setCourier} disabled={pending} />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-primary" disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "courier", "", 0, courierOf(courier)))} data-testid="courier-save">Save and tell {order.name ?? "the customer"}</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => setBooking(false)}>Back</button>
+                </div>
+              </div>
+            ) : (
+              <p className="flex flex-wrap items-center gap-2 text-xs" data-testid="courier-row">
+                {order.courier ? <span>🛵 {order.courier.own ? "Our own staff" : order.courier.name}</span> : <span className="text-muted">No courier booked yet</span>}
+                {order.courier?.tracking_url && <TrackLink url={order.courier.tracking_url} site={order.courier.tracking_site} />}
+                <button type="button" className="text-accent underline" disabled={pending} onClick={() => { editCourier(order); setBooking(true); }} data-testid="courier-edit">{order.courier ? "Change" : "Courier booked?"}</button>
+              </p>
+            )
+          )}
+          {(order.status === "accepted" || order.status === "ready") && !sending && !booking && (
             <div className="flex flex-wrap gap-2">
-              {order.status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => (delivery ? setSending(true) : act(() => businessOrderAction(orderId, "ready")))} data-testid="order-ready">{delivery ? "Out for delivery" : "Ready to collect"}</button>}
+              {order.status === "accepted" && <button type="button" className="btn-primary" disabled={pending} onClick={() => (delivery ? (editCourier(order), setSending(true)) : act(() => businessOrderAction(orderId, "ready")))} data-testid="order-ready">{delivery ? "Out for delivery" : "Ready to collect"}</button>}
               <button type="button" className={order.status === "ready" ? "btn-primary" : "btn-ghost"} disabled={pending} onClick={() => act(() => businessOrderAction(orderId, "collected"))}>{delivery ? "Delivered" : "Collected"}</button>
             </div>
           )}
         </>
+      )}
+      {!isBusiness && delivery && order.courier && (order.status === "accepted" || order.status === "ready") && (order.courier.tracking_url || !order.courier.own) && (
+        <p className="flex flex-wrap items-center gap-2 text-xs" data-testid="customer-courier">
+          <span>🛵 {order.courier.own ? `${business || order.business}'s own staff` : `With ${order.courier.name}`}</span>
+          {order.courier.tracking_url && <TrackLink url={order.courier.tracking_url} site={order.courier.tracking_site} />}
+        </p>
       )}
       {!isBusiness && order.status === "time_proposed" && (
         <div className="space-y-2" data-testid="new-time">

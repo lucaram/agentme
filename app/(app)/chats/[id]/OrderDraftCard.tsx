@@ -76,7 +76,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
           )}
           <p className="text-xs text-muted" data-testid="order-sharing">
             {delivery
-              ? <>@{draft.business.handle} will receive your order, your name ({draft.share_name}), this address{address ? ` (${address.label})` : ""} and its phone number, for this order only. They&apos;re removed after 90 days.</>
+              ? <>@{draft.business.handle} will receive your order, your name ({draft.share_name}), this address{address ? ` (${address.label})` : ""} and its phone number (shared with whoever delivers it, if they use a courier), for this order only. They&apos;re removed after 90 days.</>
               : <>@{draft.business.handle} will receive your order and your name ({draft.share_name}) to hand it over.</>}
             {" "}You pay now; if you cancel before they accept, or they decline, you&apos;re refunded in full.{delivery ? "" : " If you don't collect it, they keep the payment."}
           </p>

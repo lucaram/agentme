@@ -12,6 +12,7 @@ import { hasVerifiedPhone } from "@/lib/ordering/buyer";
 import { districtOf, isDeliveryLine, itemsTotal } from "@/lib/ordering/delivery";
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
 import { orderingOf } from "@/lib/ordering/store";
+import { courierFrom, type Courier } from "@/lib/ordering/courier";
 import { roomFor } from "@/lib/ordering/capacity";
 import { CONFIRM_WITHIN_MS, LATER_CHOICES, OUT_BY_MINUTES, SMALL_DELAY_MINUTES, lateness, later, refreshed, whenOf } from "@/lib/ordering/eta";
 
@@ -28,7 +29,9 @@ export type OrderStatus = "awaiting_payment" | "paid" | "time_proposed" | "accep
 /** How and when: `at` (to `until`, a delivery's window), `asap`, `later` (minutes the business added), and a later time `proposed`. */
 export type Fulfilment = { type: string; at?: string; until?: string; asap?: boolean; later?: number; district?: string; proposed?: { at: string; until?: string; later?: number };
   /** A delivery on its way: arriving around `eta` (`eta_minutes` after it left). */
-  eta?: string; eta_minutes?: number };
+  eta?: string; eta_minutes?: number;
+  /** Who's delivering it: own staff, or a courier service the business booked (with a tracking link). */
+  courier?: Courier };
 
 /** "Arrives in about …" when a delivery goes out. */
 export const ARRIVE_CHOICES = [10, 20, 30, 45, 60] as const;
@@ -221,11 +224,36 @@ export const declineOrder = (orderId: string, businessAgentId: string, reason: s
   return {};
 });
 
-/** Ready to collect; a delivery: out for delivery, arriving in about `arriveInMinutes` (or not said). */
-export const markReady = (orderId: string, businessAgentId: string, arriveInMinutes = 0) => byBusiness(orderId, businessAgentId, async (o) => {
+/**
+ * A delivery's courier booked: own staff, or a service (Uber Direct, Deliveroo, a local courier…) with
+ * a tracking link. The customer is told (unless it's own staff with nothing to track). Changeable until delivered.
+ */
+export const setCourier = (orderId: string, businessAgentId: string, input: { own?: boolean; name?: string; tracking_url?: string }) => byBusiness(orderId, businessAgentId, async (o) => {
+  if (o.fulfilment.type !== "delivery") return { error: "Only a delivery has a courier." };
+  const checked = courierFrom(input);
+  if ("error" in checked) return checked;
+  const { data } = await adminClient().from("orders").update({ fulfilment: asJson({ ...o.fulfilment, courier: checked.courier }), updated_at: new Date().toISOString() }).eq("id", o.id).in("status", ["accepted", "ready"]).select("*").maybeSingle();
+  if (!data) return { error: "Accept the order first." };
+  if (!checked.courier.own || checked.courier.tracking_url) await announce(data as unknown as OrderRow, "courier_booked");
+  return {};
+});
+
+/**
+ * Ready to collect; a delivery: out for delivery, arriving in about `arriveInMinutes` (or not said),
+ * with whoever is delivering it (if said here).
+ */
+export const markReady = (orderId: string, businessAgentId: string, arriveInMinutes = 0, courierInput?: { own?: boolean; name?: string; tracking_url?: string }) => byBusiness(orderId, businessAgentId, async (o) => {
   if (arriveInMinutes && (o.fulfilment.type !== "delivery" || !(ARRIVE_CHOICES as readonly number[]).includes(arriveInMinutes))) return { error: "Choose when it'll arrive." };
+  let courier: Courier | undefined;
+  if (courierInput) {
+    if (o.fulfilment.type !== "delivery") return { error: "Only a delivery has a courier." };
+    const checked = courierFrom(courierInput);
+    if ("error" in checked) return checked;
+    courier = checked.courier;
+  }
   const eta = arriveInMinutes ? { eta: new Date(Date.now() + arriveInMinutes * 60_000).toISOString(), eta_minutes: arriveInMinutes } : {};
-  const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString(), ...(arriveInMinutes ? { fulfilment: asJson({ ...o.fulfilment, ...eta }) } : {}) });
+  const changed = arriveInMinutes || courier;
+  const done = await move(o.id, ["accepted"], "ready", { ready_at: new Date().toISOString(), ...(changed ? { fulfilment: asJson({ ...o.fulfilment, ...eta, ...(courier ? { courier } : {}) }) } : {}) });
   if (!done) return { error: "Accept the order first." };
   await announce(done, "ready");
   return {};
