@@ -20,7 +20,10 @@ vi.mock("web-push", () => ({
   },
 }));
 const auth = vi.hoisted(() => ({ agentId: "" }));
-vi.mock("@/lib/auth", () => ({ requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id } }; } }));
+vi.mock("@/lib/auth", () => ({
+  requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id } }; },
+  getUser: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); return agent ? { id: agent.owner_id } : null; },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 describe.skipIf(!dbUp)("order alerts (live)", () => {
@@ -43,6 +46,8 @@ describe.skipIf(!dbUp)("order alerts (live)", () => {
     await f.cleanup();
   });
   const actions = () => import("@/app/(app)/alerts/actions");
+  /** What the in-app alarm asks for (GET /api/alerts/orders). */
+  const waiting = async () => (await (await import("@/app/api/alerts/orders/route")).GET()).json();
   const devices = async () => ((await f.db.from("push_subscriptions").select("endpoint").eq("user_id", f.business.userId)).data ?? []).map((d) => d.endpoint).sort();
 
   it("a device turns alerts on (only a real push address), and can turn them off", async () => {
@@ -76,7 +81,7 @@ describe.skipIf(!dbUp)("order alerts (live)", () => {
     expect(await devices()).toEqual([phone.endpoint]);
     // The in-app alarm sees it.
     auth.agentId = f.business.agent.id;
-    expect((await (await actions()).orderAlertsAction()).map((a) => a.text)).toEqual(["🛒 New paid order (£17.00) from Luca: accept within 15 minutes or it's refunded."]);
+    expect(((await waiting()) as { text: string }[]).map((a) => a.text)).toEqual(["🛒 New paid order (£17.00) from Luca: accept within 15 minutes or it's refunded."]);
 
     // 5 minutes left (10 minutes from now: a dev server running alongside, on the real clock, leaves it alone): a reminder, once.
     const later = new Date(Date.now() + 10 * 60_000);
@@ -90,7 +95,7 @@ describe.skipIf(!dbUp)("order alerts (live)", () => {
     // Accepted: both done.
     expect(await acceptOrder(order!.id, f.business.agent.id)).toEqual({});
     expect(await open()).toEqual([]);
-    expect(await (await actions()).orderAlertsAction()).toEqual([]);
+    expect(await waiting()).toEqual([]);
   });
 
   it("only what a business must act on goes to devices", async () => {
