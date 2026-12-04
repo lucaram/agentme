@@ -10,7 +10,7 @@ export async function businessOrderStats(agentId: string, period: { start: strin
   const { data } = await adminClient().from("orders")
     .select("status, total_amount, currency, created_at, paid_at, accepted_at, refunded_at, refunded_amount, reason, payment_intent_id, fulfilment, lines")
     .eq("business_agent_id", agentId)
-    .or(`created_at.gte.${since},paid_at.gte.${since},status.in.(paid,accepted,ready)`)
+    .or(`created_at.gte.${since},paid_at.gte.${since},status.in.(paid,time_proposed,accepted,ready)`)
     .limit(5000);
   const orders = (data ?? []) as unknown as OrderForStats[];
   if (!orders.length) {

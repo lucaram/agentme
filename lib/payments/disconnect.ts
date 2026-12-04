@@ -8,7 +8,7 @@ import { notify } from "@/lib/social/shared";
  * that account (being paid, waiting, being prepared, or a refund still to go through); from inside
  * Stripe it can't wait, so the business is told.
  */
-const OPEN = ["awaiting_payment", "paid", "accepted", "ready"];
+const OPEN = ["awaiting_payment", "paid", "time_proposed", "accepted", "ready"];
 
 /** Orders that still need the business's Stripe account: open ones, and closed ones whose refund hasn't gone through. */
 export async function ordersNeedingStripe(agentId: string): Promise<number> {

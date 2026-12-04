@@ -113,19 +113,14 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
   let card: { id: string; content: string; metadata: unknown };
   let orderId: string;
 
-  it("reads the order one question at a time: which size, then what time; then an order card", async () => {
+  it("reads the order one question at a time (which size), keeps the time said, then an order card", async () => {
     const at = `@${f.business.agent.handle}`;
-    await say(`I'd like 2 margheritas from ${at}`);
-    let m = await last();
+    await say(`I'd like 2 margheritas from ${at} at 13:30`);
+    const m = await last();
     expect(meta(m)).toMatchObject({ kind: "order_ask", business_handle: f.business.agent.handle });
     expect(m.content).toBe("Which Margherita: 10-inch (£7.50) or 12-inch (£8.50)?");
 
     await say("12-inch");
-    m = await last();
-    expect(meta(m).kind).toBe("order_ask");
-    expect(m.content).toBe(`What time do you want to pick it up from ${at}?`);
-
-    await say("at 13:30");
     card = await last();
     expect(meta(card)).toMatchObject({
       kind: "order_draft", status: "draft", way: "pickup", delivery_fee: 0, currency: "GBP", total: 1700, share_name: "Luca",
@@ -223,6 +218,7 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(await orders.businessOrderAction(orderId, "accept")).toEqual({});
     m = await last();
     expect(meta(m)).toMatchObject({ kind: "order_update", event: "accepted" });
+    expect(m.content).toBe(`👍 @${f.business.agent.handle} accepted your order: ready by 13:30. I'll tell you when it's ready.`);
     expect([(await thread(f.luca.agent.owner_id))!.order_state, (await thread(f.business.userId))!.order_state]).toEqual(["order_preparing", "order_preparing"]);
     expect((await f.db.from("notices").select("resolved_at").eq("user_id", f.business.userId).single()).data!.resolved_at).toBeTruthy();
     expect(await orders.businessOrderAction(orderId, "ready")).toEqual({});
@@ -237,11 +233,32 @@ describe.skipIf(!dbUp)("ordering in My Agent (live)", () => {
     expect(m.content).toBe("🛍️ Your order was collected. Enjoy!");
   });
 
-  it("a pickup time without enough notice is asked again, not drafted", async () => {
+  it("no time said: as soon as possible (the business's time from now), shown before paying", async () => {
+    topic = undefined as unknown as string;
+    const before = Date.now();
+    await say(`I'd like a tiramisu from @${f.business.agent.handle}`);
+    const m = await last();
+    expect(meta(m)).toMatchObject({ kind: "order_draft", way: "pickup", asap: true });
+    const at = Date.parse(String(meta(m).at));
+    // 20 minutes' notice, rounded up to 5 minutes.
+    expect(at).toBeGreaterThanOrEqual(before + 20 * 60_000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 25 * 60_000);
+    expect(new Date(at).getUTCMinutes() % 5).toBe(0);
+    expect(String(meta(m).at_label)).toMatch(/^as soon as possible \(around \d\d:\d\d\)$/);
+    expect(m.content).toBe(`🛒 Your order from Trattoria Sole: £6.00, pickup ${meta(m).at_label}. Approve it with your passkey and pay, and I'll send it to @${f.business.agent.handle}.`);
+  });
+
+  it("a time without enough notice: the agent offers the earliest, and a yes makes the order", async () => {
+    topic = undefined as unknown as string;
     const soon = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Date.now() + 5 * 60_000));
     await say(`I'd like a tiramisu from @${f.business.agent.handle} at ${soon}`);
-    const m = await last();
+    let m = await last();
     expect(meta(m).kind).toBe("order_ask");
-    expect(m.content).toMatch(/^They need 20 minutes' notice: the earliest pickup is \d\d:\d\d\. What time would suit you\?$/);
+    expect(m.content).toMatch(/^They need 20 minutes' notice: the earliest pickup is \d\d:\d\d\. Shall I make it \w{3} \d+ \w{3}, \d\d:\d\d\? Or tell me another time\.$/);
+    const offered = String(meta(m).suggest_at);
+    await say("yes please");
+    m = await last();
+    expect(meta(m)).toMatchObject({ kind: "order_draft", at: offered });
+    expect(meta(m).asap).toBeUndefined();
   });
 });

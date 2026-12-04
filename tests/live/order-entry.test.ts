@@ -93,7 +93,7 @@ describe.skipIf(!dbUp)("ordering without the @ (live)", () => {
     await say("I'd like a margherita from Trattoria at 13:30");
     const m = await last();
     expect(meta(m).kind).toBe("order_which_business");
-    expect(m.content).toBe(`Which Trattoria do you mean?\n- @${biz.sole.handle} (Trattoria Sole, London SW1A)\n- @${biz.tbrixton.handle} (Trattoria Brixton, London SW9)\nTell me which (its @handle, name or area).`);
+    expect(m.content).toBe(`Which Trattoria do you mean?\n- @${biz.tbrixton.handle} (Trattoria Brixton, London SW9)\n- @${biz.sole.handle} (Trattoria Sole, London SW1A)\nTell me which (its @handle, name or area).`);
     await say("the Brixton one");
     expect(meta(await last())).toMatchObject({ kind: "order_draft", business: { handle: biz.tbrixton.handle, name: "Trattoria Brixton", area: "London SW9" } });
   });
@@ -109,9 +109,12 @@ describe.skipIf(!dbUp)("ordering without the @ (live)", () => {
     const { resolveThread } = await import("@/lib/agents/threads");
     const sayIn = async (thread: string, text: string) => withThread({ conversationId: f.myAgent, threadId: thread }, () => handleOwnerMessage({ userId: f.luca.agent.owner_id, agent: f.luca.agent, conversationId: f.myAgent, text }));
     const first = await resolveThread({ userId: f.luca.agent.owner_id, conversationId: f.myAgent, text: "first" });
-    await sayIn(first, `I'd like a margherita from @${biz.sole.handle}`);
+    // Too soon: "They need 20 minutes' notice… Shall I make it …?"
+    const zone = (await f.db.from("business_ordering").select("timezone").eq("agent_id", biz.sole.id).single()).data!.timezone;
+    const soon = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Date.now() + 5 * 60_000));
+    await sayIn(first, `I'd like a margherita from @${biz.sole.handle} at ${soon}`);
     expect((await f.db.from("messages").select("metadata").eq("thread_id", first).order("created_at", { ascending: false }).limit(1).single()).data!.metadata).toMatchObject({ kind: "order_ask" });
-    // A new topic: "at 13:30" there is not the answer to the other topic's "What time?".
+    // A new topic: "at 13:30" there is not the answer to the other topic's question.
     const second = await resolveThread({ userId: f.luca.agent.owner_id, conversationId: f.myAgent, text: "second" });
     await sayIn(second, "at 13:30");
     const { data: inSecond } = await f.db.from("messages").select("metadata").eq("thread_id", second).not("sender_agent_id", "is", null);

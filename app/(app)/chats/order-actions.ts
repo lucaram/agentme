@@ -10,7 +10,8 @@ import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 import { buildCartMandate } from "@/lib/mandates/cart";
 import { approvalOptions, approveMandate, createMandate } from "@/lib/mandates/store";
 import { publicCatalog } from "@/lib/ordering/store";
-import { pickupLabel, pickupProblem, timesFor } from "@/lib/ordering/pickup";
+import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
+import { LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, timesLabel, whenLabel, whenOf } from "@/lib/ordering/eta";
 import { orderingOf } from "@/lib/ordering/store";
 import { addressLine, deliveryLine, districtOf, sharedAddress } from "@/lib/ordering/delivery";
 import { getAddress } from "@/lib/ordering/buyer";
@@ -56,12 +57,16 @@ export async function prepareOrderAction(messageId: string, choice: { addressId?
   const prices = new Map(catalog.products.flatMap((p) => p.variants.map((v) => [v.id, v.price.amount] as const)));
   const changed = draft.lines.find((l) => prices.get(l.variant_id) !== l.unit_amount);
   if (changed) return { error: `${changed.title} has changed or isn't available. Ask me again for an up-to-date order.` };
-  const problem = pickupProblem(new Date(draft.at), timesFor(s, way), new Date(), way);
+  // "As soon as possible" is from now (the card may have waited a while); a chosen time must still work.
+  const when = refreshed({ at: draft.at, until: draft.until, asap: draft.asap }, way, timesFor(s, way).notice_minutes, new Date());
+  const problem = pickupProblem(new Date(when.at), timesFor(s, way), new Date(), way);
   if (problem) return { error: `${problem} Ask me again with a new time.` };
+  if (when.at !== draft.at) await setDraft(messageId, { ...draft, at: when.at, until: when.until, at_label: whenLabel(when, s.timezone) });
 
   // For a pickup, the business learns only the name to hand it over to; for a delivery, also where and a number to call.
   let shared: { name: string; phone?: string; address?: ReturnType<typeof sharedAddress>; offers?: boolean } = { name: draft.share_name };
-  let fulfilment: { type: "pickup"; at: string } | { type: "delivery"; at: string; district: string } = { type: "pickup", at: draft.at };
+  const asap = when.asap ? { asap: true } : {};
+  let fulfilment: { type: "pickup"; at: string; asap?: boolean } | { type: "delivery"; at: string; until?: string; asap?: boolean; district: string } = { type: "pickup", at: when.at, ...asap };
   const lines = [...draft.lines];
   if (way === "delivery") {
     if (s.delivery_fee !== draft.delivery_fee) return { error: "The delivery fee has changed. Ask me again for an up-to-date order." };
@@ -71,7 +76,7 @@ export async function prepareOrderAction(messageId: string, choice: { addressId?
     const district = districtOf(address.postcode);
     if (!district || !s.delivery_areas.includes(district)) return { error: `@${draft.business.handle} doesn't deliver to ${address.postcode}.` };
     shared = { ...shared, phone: address.phone, address: sharedAddress(address) };
-    fulfilment = { type: "delivery", at: draft.at, district };
+    fulfilment = { type: "delivery", at: when.at, ...(when.until ? { until: when.until } : {}), ...asap, district };
     if (draft.delivery_fee > 0) lines.push(deliveryLine(draft.business.agent_id, draft.delivery_fee));
   }
   // Offers: only if they ticked it (it's unticked to start with).
@@ -116,9 +121,19 @@ export async function cancelDraftAction(messageId: string): Promise<{ error?: st
 
 export type OrderCard = {
   side: "customer" | "business";
+  /** The business ("@trattoria"). */
+  business: string;
   status: string; way: "pickup" | "delivery"; at: string | null; accept_by: string | null;
-  /** "Wed 2 Dec, 13:30" in the business's time zone (where the order is picked up or delivered). */
+  /** "Wed 2 Dec, 13:30" or "as soon as possible (around 19:30–19:45)", in the business's time zone. */
   at_label: string | null;
+  /** The same, short, for now: "19:30–19:45" today, with the day another day. */
+  times_label: string | null;
+  /** Minutes the business added when accepting (0 if none). */
+  later: number;
+  /** For the business, before accepting: "need more time?" (up to 15 minutes is just announced; more, the customer is asked). */
+  later_options: { minutes: number; label: string; ask: boolean }[];
+  /** A later time the business proposed, waiting for the customer's OK (until accept_by). */
+  proposed: { label: string; later: number } | null;
   currency: string; total: number; lines: { title: string; quantity: number; amount: number }[];
   /** It was paid (so a closed order is refunded); refunded once the refund went through. */
   paid: boolean; refunded: boolean; reason: string | null; name: string | null;
@@ -144,13 +159,23 @@ export async function orderCardAction(orderId: string): Promise<OrderCard | Fail
   const offers = side === "business" && order.buyer_user_id
     ? Boolean((await adminClient().from("marketing_consents").select("user_id").eq("user_id", order.buyer_user_id).eq("business_agent_id", order.business_agent_id).maybeSingle()).data)
     : false;
+  const settings = await orderingOf(order.business_agent_id);
+  const tz = settings.timezone;
+  const now = new Date();
+  const when = whenOf(order.fulfilment);
+  const proposed = order.status === "time_proposed" ? whenOf(order.fulfilment.proposed ?? {}) : null;
+  const { data: seller } = await adminClient().from("agents").select("handle").eq("id", order.business_agent_id).maybeSingle();
   return {
-    side, status: order.status, way: delivery ? "delivery" : "pickup", at: order.fulfilment.at ?? null, accept_by: order.accept_by,
-    at_label: order.fulfilment.at ? pickupLabel(new Date(order.fulfilment.at), (await orderingOf(order.business_agent_id)).timezone) : null,
+    side, business: seller ? `@${seller.handle}` : "", status: order.status, way: delivery ? "delivery" : "pickup", at: order.fulfilment.at ?? null, accept_by: order.accept_by,
+    at_label: when ? whenLabel(when, tz) : null,
+    times_label: when ? timesLabel(when, tz, now) : null,
+    later: order.fulfilment.later ?? 0,
+    later_options: side === "business" && order.status === "paid" && when ? LATER_CHOICES.map((minutes) => ({ minutes, label: timesLabel(later(when, minutes), tz, now), ask: minutes > SMALL_DELAY_MINUTES })) : [],
+    proposed: proposed ? { label: timesLabel(proposed, tz, now), later: proposed.later ?? 0 } : null,
     currency: order.currency, total: order.total_amount, lines: order.lines.map((l) => ({ title: l.title, quantity: l.quantity, amount: l.unit_amount * l.quantity })),
     paid: Boolean(order.payment_intent_id), refunded: Boolean(order.refunded_at), reason: order.reason, name: order.shared.name ?? null,
     delivery: delivery ? { district: order.fulfilment.district ?? null, address: a ? addressLine(a) : null, phone: order.shared.phone ?? null, instructions: a?.instructions || null, removed: Boolean(order.personal_removed_at) } : null,
     offers,
-    paused_until: side === "business" ? (await orderingOf(order.business_agent_id)).paused_until : null,
+    paused_until: side === "business" ? settings.paused_until : null,
   };
 }

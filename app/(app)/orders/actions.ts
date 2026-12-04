@@ -6,7 +6,7 @@ import { requireAgent } from "@/lib/auth";
 import { adminClient } from "@/lib/supabase/admin";
 import { orderingOf } from "@/lib/ordering/store";
 import { startOfNextDay } from "@/lib/ordering/pickup";
-import { acceptOrder, cancelOrder, declineOrder, markCollected, markReady } from "@/lib/orders/lifecycle";
+import { acceptOrder, cancelOrder, confirmNewTime, declineOrder, markCollected, markReady } from "@/lib/orders/lifecycle";
 
 /** The customer cancels before the business accepts (a paid order is refunded in full). */
 export async function cancelOrderAction(orderId: string): Promise<{ error?: string }> {
@@ -17,12 +17,24 @@ export async function cancelOrderAction(orderId: string): Promise<{ error?: stri
   return result;
 }
 
-/** The business (anyone working for it) moves an order on: accept, decline (refunded), ready, collected. */
-export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected", reason = ""): Promise<{ error?: string }> {
+/** The customer OKs the business's later time: the order goes ahead for it. */
+export async function confirmNewTimeAction(orderId: string): Promise<{ error?: string }> {
+  const { user } = await requireAgent();
+  if (!z.uuid().safeParse(orderId).success) return { error: "Not found." };
+  const result = await confirmNewTime(orderId, user.id);
+  revalidatePath(`/orders/${orderId}`);
+  return result;
+}
+
+/**
+ * The business (anyone working for it) moves an order on: accept (for the time planned, or `later`
+ * minutes later), decline (refunded), ready, collected.
+ */
+export async function businessOrderAction(orderId: string, step: "accept" | "decline" | "ready" | "collected", reason = "", later = 0): Promise<{ error?: string }> {
   const { agent } = await requireAgent();
   if (agent.type !== "business" || !z.uuid().safeParse(orderId).success) return { error: "Not found." };
   const result =
-    step === "accept" ? await acceptOrder(orderId, agent.id)
+    step === "accept" ? await acceptOrder(orderId, agent.id, Number(later) || 0)
     : step === "decline" ? await declineOrder(orderId, agent.id, String(reason ?? ""))
     : step === "ready" ? await markReady(orderId, agent.id)
     : step === "collected" ? await markCollected(orderId, agent.id)

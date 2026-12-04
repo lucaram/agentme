@@ -22,7 +22,7 @@ export type OrderStats = {
   daily: { day: string; orders: number }[];
 };
 
-const OPEN = ["paid", "accepted", "ready"];
+const OPEN = ["paid", "time_proposed", "accepted", "ready"];
 const within = (iso: string | null, from: number, to: number) => Boolean(iso) && Date.parse(iso!) >= from && Date.parse(iso!) < to;
 const median = (xs: number[]) => {
   if (!xs.length) return null;

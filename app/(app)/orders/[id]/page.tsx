@@ -10,10 +10,13 @@ import { topicLink } from "@/lib/orders/notify";
 import { AutoRefresh } from "./AutoRefresh";
 import { adminClient } from "@/lib/supabase/admin";
 import { addressLine } from "@/lib/ordering/delivery";
+import { orderingOf } from "@/lib/ordering/store";
+import { whenLabel, whenOf } from "@/lib/ordering/eta";
 
 const STATUS: Record<string, { icon: string; text: string }> = {
   awaiting_payment: { icon: "💳", text: "Waiting for payment" },
   paid: { icon: "⏳", text: "Paid · waiting for the business to accept" },
+  time_proposed: { icon: "⏰", text: "The business proposed a later time · waiting for the customer's OK" },
   accepted: { icon: "👍", text: "Accepted · being prepared" },
   ready: { icon: "✅", text: "Ready to collect" },
   collected: { icon: "🛍️", text: "Collected" },
@@ -52,13 +55,15 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const offers = forBusiness && order.buyer_user_id
     ? Boolean((await adminClient().from("marketing_consents").select("user_id").eq("user_id", order.buyer_user_id).eq("business_agent_id", order.business_agent_id).maybeSingle()).data)
     : false;
-  const moving = ["awaiting_payment", "paid", "accepted", "ready"].includes(order.status);
+  const moving = ["awaiting_payment", "paid", "time_proposed", "accepted", "ready"].includes(order.status);
+  const when = whenOf(order.fulfilment);
+  const whenText = when ? whenLabel(when, (await orderingOf(order.business_agent_id)).timezone) : null;
   return (
     <div className="space-y-4" data-testid="order">
       {moving && <AutoRefresh />}
       <div>
         <h1 className="text-lg font-semibold">{forBusiness ? `Order${order.shared.name ? ` for ${order.shared.name}` : ""}` : `Order from ${business?.display_name ?? "a business"}`}</h1>
-        <p className="text-sm text-muted">Placed <LocalTime iso={order.created_at} />{order.fulfilment.at ? <> · {delivery ? "delivery" : "pickup"} <LocalTime iso={order.fulfilment.at} /></> : null}</p>
+        <p className="text-sm text-muted">Placed <LocalTime iso={order.created_at} />{whenText ? <> · {delivery ? "delivery" : "pickup"} <span data-testid="order-when">{whenText}</span></> : null}</p>
       </div>
       {paid && order.status === "awaiting_payment" && <p className="card text-sm" role="status">Payment received by Stripe: confirming it…</p>}
       <p className="card flex items-center gap-2 text-sm" data-testid="order-status"><span aria-hidden>{status.icon}</span>{status.text}{refunded}</p>

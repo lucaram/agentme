@@ -35,6 +35,9 @@ export function startOfNextDay(now: Date, timeZone: string): Date {
 /** "2026-12-04" in the business's zone, for telling the model what today is there. */
 export const localToday = (now: Date, timeZone: string) => parts(now, timeZone).ymd;
 
+/** The day of the week there ("fri"). */
+export const localDay = (date: Date, timeZone: string) => parts(date, timeZone).day;
+
 const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const windowsText = (w: [string, string][]) => w.map(([a, b]) => `${a}–${b}`).join(" and ");
 const MAX_AHEAD_MS = 7 * 86_400_000;

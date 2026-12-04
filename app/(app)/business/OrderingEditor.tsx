@@ -223,14 +223,15 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
       </Step>
 
       <details className="rounded-xl border border-border p-3" data-testid="ordering-more">
-        <summary className="cursor-pointer text-sm font-medium">More options <span className="font-normal text-muted">· notice, order limits, who can order</span></summary>
+        <summary className="cursor-pointer text-sm font-medium">More options <span className="font-normal text-muted">· how long orders take, order limits, who can order</span></summary>
         <div className="space-y-3 pt-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm"><span className="label">Notice for pickup</span><select className="input" value={form.notice_minutes} onChange={(e) => set("notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
-            <label className="text-sm"><span className="label">Notice for delivery</span><select className="input" value={form.delivery_notice_minutes} onChange={(e) => set("delivery_notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
+            <label className="text-sm"><span className="label">Ready for pickup in</span><select className="input" value={form.notice_minutes} onChange={(e) => set("notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
+            <label className="text-sm"><span className="label">Delivered in (order to door)</span><select className="input" value={form.delivery_notice_minutes} onChange={(e) => set("delivery_notice_minutes", Number(e.target.value))}>{NOTICE.map((m) => <option key={m} value={m}>{noticeLabel(m)}</option>)}</select></label>
             <label className="text-sm"><span className="label">Minimum order ({symbol.trim()})</span><input type="number" min={0} step="0.5" className="input" value={form.min_order} onChange={(e) => set("min_order", Number(e.target.value))} /></label>
             <label className="text-sm"><span className="label">Most an order can be ({symbol.trim()})</span><input type="number" min={1} step="1" className="input" value={form.max_order} onChange={(e) => set("max_order", Number(e.target.value))} /></label>
           </div>
+          <p className="text-xs text-muted" data-testid="ordering-timing-hint">Customers who order &quot;as soon as possible&quot; are told to expect it this long after they order (a delivery as a 15-minute window). You confirm the time when you accept, or add time if you&apos;re busy.</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.contacts_only} onChange={(e) => set("contacts_only", e.target.checked)} />Only my contacts can order</label>
         </div>
       </details>

@@ -11,6 +11,8 @@ import { announce } from "./notify";
 import { hasVerifiedPhone } from "@/lib/ordering/buyer";
 import { districtOf, isDeliveryLine, itemsTotal } from "@/lib/ordering/delivery";
 import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
+import { orderingOf } from "@/lib/ordering/store";
+import { CONFIRM_WITHIN_MS, LATER_CHOICES, SMALL_DELAY_MINUTES, later, refreshed, whenOf } from "@/lib/ordering/eta";
 
 /**
  * An order's life: approved (a signed mandate, used once) → paid on the business's own Stripe account →
@@ -20,10 +22,13 @@ import { pickupProblem, timesFor } from "@/lib/ordering/pickup";
  */
 export const ACCEPT_WITHIN_MS = 15 * 60_000;
 
-export type OrderStatus = "awaiting_payment" | "paid" | "accepted" | "ready" | "collected" | "declined" | "cancelled" | "expired";
+/** `time_proposed`: the business can do it only later than planned (more than 15 minutes), and the customer is asked (until accept_by). */
+export type OrderStatus = "awaiting_payment" | "paid" | "time_proposed" | "accepted" | "ready" | "collected" | "declined" | "cancelled" | "expired";
+/** How and when: `at` (to `until`, a delivery's window), `asap`, `later` (minutes the business added), and a later time `proposed`. */
+export type Fulfilment = { type: string; at?: string; until?: string; asap?: boolean; later?: number; district?: string; proposed?: { at: string; until?: string; later?: number } };
 export type OrderRow = {
   id: string; buyer_user_id: string | null; buyer_agent_id: string | null; business_agent_id: string; mandate_id: string; status: OrderStatus;
-  currency: string; total_amount: number; lines: CartLine[]; fulfilment: { type: string; at?: string; district?: string }; shared: OrderShared; personal_removed_at?: string | null;
+  currency: string; total_amount: number; lines: CartLine[]; fulfilment: Fulfilment; shared: OrderShared; personal_removed_at?: string | null;
   stripe_account_id: string; checkout_session_id: string | null; payment_intent_id: string | null; paid_at: string | null; accept_by: string | null;
   refund_id: string | null; refunded_at: string | null; reason: string | null; created_at: string; closed_at?: string | null;
 };
@@ -66,7 +71,9 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
   const f = mandate.fulfilment;
   if (f.type !== "pickup" && f.type !== "delivery") return { error: "This order can't be placed." };
   if (!(f.type === "delivery" ? s.delivery : s.pickup)) return { error: `This business doesn't do ${f.type === "delivery" ? "deliveries" : "pickups"} right now.` };
-  const timeProblem = pickupProblem(new Date(f.at), timesFor(s, f.type), new Date(), f.type);
+  // "As soon as possible" is from now; a chosen time must still work.
+  const when = refreshed(f, f.type, timesFor(s, f.type).notice_minutes, new Date());
+  const timeProblem = pickupProblem(new Date(when.at), timesFor(s, f.type), new Date(), f.type);
   if (timeProblem) return { error: timeProblem };
   if (f.type === "delivery") {
     const address = mandate.shared.address;
@@ -90,7 +97,7 @@ export async function placeOrder(opts: { userId: string; buyerAgentId: string; m
 
   const { data: order, error } = await adminClient().from("orders").insert({
     buyer_user_id: opts.userId, buyer_agent_id: opts.buyerAgentId, business_agent_id: catalog.agentId, mandate_id: opts.mandateId,
-    currency: mandate.currency, total_amount: mandate.total_amount, lines: asJson(mandate.line_items), fulfilment: asJson(mandate.fulfilment), shared: asJson(mandate.shared),
+    currency: mandate.currency, total_amount: mandate.total_amount, lines: asJson(mandate.line_items), fulfilment: asJson({ ...f, ...when }), shared: asJson(mandate.shared),
     stripe_account_id: account.stripe_account_id,
   }).select("id").single();
   if (error || !order) return { error: "Couldn't place the order. Please try again." };
@@ -124,8 +131,12 @@ export async function markPaid(p: { orderId: string; sessionId: string; account:
     if (data) await refundOrder(data as unknown as OrderRow);
     return null;
   }
+  // "As soon as possible": from when it was paid (the payment page may have taken a while).
+  const way = order.fulfilment.type === "delivery" ? "delivery" : "pickup";
+  const when = order.fulfilment.asap && order.fulfilment.at ? refreshed(whenOf(order.fulfilment)!, way, timesFor(await orderingOf(order.business_agent_id), way).notice_minutes, new Date(now)) : null;
   const paid = await move(order.id, ["awaiting_payment"], "paid", {
     paid_at: new Date(now).toISOString(), accept_by: new Date(now + ACCEPT_WITHIN_MS).toISOString(), payment_intent_id: p.paymentIntentId,
+    ...(when && when.at !== order.fulfilment.at ? { fulfilment: asJson({ ...order.fulfilment, ...when }) } : {}),
   });
   if (!paid) return null;
   if (p.amount !== order.total_amount || (p.currency ?? "").toUpperCase() !== order.currency) {
@@ -168,9 +179,25 @@ export async function refundOrder(order: OrderRow): Promise<OrderRow | null> {
 
 // ---------------------------------------------------------------- the business's side
 
-export const acceptOrder = (orderId: string, businessAgentId: string) => byBusiness(orderId, businessAgentId, async (o) => {
+/**
+ * Accept, for the time planned or `laterMinutes` later. Up to 15 minutes later is accepted and the
+ * customer told; more is a new time the customer is asked to OK (15 minutes, or it's cancelled and refunded).
+ */
+export const acceptOrder = (orderId: string, businessAgentId: string, laterMinutes = 0) => byBusiness(orderId, businessAgentId, async (o) => {
   if (o.accept_by && Date.parse(o.accept_by) < Date.now()) return { error: "It's too late to accept this order: it's being refunded." };
-  const done = await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString() });
+  if (laterMinutes !== 0 && !(LATER_CHOICES as readonly number[]).includes(laterMinutes)) return { error: "Choose how much later." };
+  const when = whenOf(o.fulfilment);
+  if (laterMinutes > SMALL_DELAY_MINUTES && when) {
+    const proposed = later(when, laterMinutes);
+    const asked = await move(o.id, ["paid"], "time_proposed", {
+      fulfilment: asJson({ ...o.fulfilment, proposed: { at: proposed.at, ...(proposed.until ? { until: proposed.until } : {}), later: laterMinutes } }),
+      accept_by: new Date(Date.now() + CONFIRM_WITHIN_MS).toISOString(),
+    });
+    if (!asked) return { error: "This order can't be accepted now." };
+    await announce(asked, "time_proposed");
+    return {};
+  }
+  const done = await move(o.id, ["paid"], "accepted", { accepted_at: new Date().toISOString(), ...(laterMinutes && when ? { fulfilment: asJson({ ...o.fulfilment, ...later(when, laterMinutes) }) } : {}) });
   if (!done) return { error: "This order can't be accepted now." };
   await announce(done, "accepted");
   return {};
@@ -221,7 +248,35 @@ export async function cancelOrder(orderId: string, buyerUserId: string): Promise
     await announce(done, "cancelled_by_customer");
     return {};
   }
+  // The later time doesn't work for them: cancelled, refunded in full.
+  if (order.status === "time_proposed") {
+    const done = await refundAndClose(order, ["time_proposed"], "cancelled", NEW_TIME_DECLINED);
+    if (!done) return { error: "This order can't be cancelled now." };
+    await announce(done, "new_time_declined");
+    return {};
+  }
   return { error: "The business has already accepted this order, so it can't be cancelled here. Contact the business." };
+}
+
+export const NEW_TIME_DECLINED = "The later time didn't suit you.";
+export const NEW_TIME_UNANSWERED = "The later time wasn't confirmed in time.";
+
+/** OK to the business's later time: the order is accepted for it. */
+export async function confirmNewTime(orderId: string, buyerUserId: string): Promise<{ error?: string }> {
+  const order = await getOrder(orderId);
+  if (!order || order.buyer_user_id !== buyerUserId) return { error: "Not found." };
+  const p = order.fulfilment.proposed;
+  if (order.status !== "time_proposed" || !p) return { error: "There's no new time to confirm." };
+  if (order.accept_by && Date.parse(order.accept_by) < Date.now()) return { error: "It's too late to confirm: the order is being refunded." };
+  const { proposed: _asked, ...rest } = order.fulfilment;
+  void _asked;
+  const done = await move(order.id, ["time_proposed"], "accepted", {
+    accepted_at: new Date().toISOString(),
+    fulfilment: asJson({ ...rest, at: p.at, ...(p.until ? { until: p.until } : {}), later: p.later ?? 0 }),
+  });
+  if (!done) return { error: "This order can't be confirmed now." };
+  await announce(done, "new_time_confirmed");
+  return {};
 }
 
 // ---------------------------------------------------------------- the sweeper
@@ -235,6 +290,19 @@ export async function expireUnaccepted(): Promise<number> {
     if (!done) continue;
     n++;
     await announce(done, "expired");
+  }
+  return n;
+}
+
+/** A later time the customer didn't answer in 15 minutes: cancelled and refunded (they never agreed to it). */
+export async function expireUnconfirmedTimes(): Promise<number> {
+  const { data } = await adminClient().from("orders").select("*").eq("status", "time_proposed").lt("accept_by", new Date().toISOString()).limit(50);
+  let n = 0;
+  for (const o of (data ?? []) as unknown as OrderRow[]) {
+    const done = await refundAndClose(o, ["time_proposed"], "cancelled", NEW_TIME_UNANSWERED);
+    if (!done) continue;
+    n++;
+    await announce(done, "new_time_expired");
   }
   return n;
 }
