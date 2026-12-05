@@ -30,9 +30,13 @@ export default async function AboutYouPage() {
   // What's in Lifestyle at a glance: what's filled in (and who sees it), and how many are left to add.
   const filledLifestyle = LIFESTYLE_TOPICS.filter((t) => get(t.key)?.value);
   const leftToAdd = LIFESTYLE_TOPICS.length - filledLifestyle.length;
-  const lifestyleSummary = filledLifestyle.length
-    ? [...filledLifestyle.map((t) => `${t.title} ${t.alwaysPrivate || get(t.key)!.disclosure !== "contacts" ? "🔒" : "👥"}`), ...(leftToAdd ? [`${leftToAdd} to add`] : [])].join(" · ")
-    : "";
+  const toAdd = LIFESTYLE_TOPICS.filter((t) => !get(t.key)?.value).map((t) => t.short);
+  const lifestyleSummary = filledLifestyle.length ? (
+    <>
+      {filledLifestyle.map((t) => `${t.title} ${t.alwaysPrivate || get(t.key)!.disclosure !== "contacts" ? "🔒" : "👥"}`).join(" · ")}
+      {leftToAdd > 0 && <> · <span className="text-accent">＋ Add {toAdd.join(", ")}</span></>}
+    </>
+  ) : "";
 
 
   return (
@@ -55,13 +59,13 @@ export default async function AboutYouPage() {
         <TopicCard topic={TOPICS.find((topic) => topic.key === "availability")!} initialValue={get("availability")?.value ?? ""} initialShare={get("availability")?.disclosure === "contacts"} />
         <AwayCard current={away ? { until: away.expires_at!.slice(0, 10), text: away.value } : null} currentShare={away?.disclosure === "contacts"} minDate={now.slice(0, 10)} />
         {/* Lifestyle: a card with its five topics inside (as My Business groups its cards). */}
-        <SettingsCard id="lifestyle" icon="🌿" title="Lifestyle" testId="topic-lifestyle" value={lifestyleSummary}>
+        <SettingsCard id="lifestyle" icon="🌿" title="Lifestyle" testId="topic-lifestyle" value={lifestyleSummary} addLabel="＋ Add food, hobbies, budget and more">
           <p className="text-sm text-muted">Food, interests, location, budget and practical needs.</p>
           <section className="space-y-2" aria-label="Lifestyle topics" data-testid="lifestyle-topics">
             {LIFESTYLE_TOPICS.map((topic) => <TopicCard key={topic.key} topic={topic} initialValue={get(topic.key)?.value ?? ""} initialShare={get(topic.key)?.disclosure === "contacts"} />)}
           </section>
         </SettingsCard>
-        <Fold id="saved-tips" name="topics" testId="topic-saved-tips" icon="💡" title="Saved tips" summary={<span className="text-accent">＋ Add</span>}>
+        <Fold id="saved-tips" name="topics" testId="topic-saved-tips" icon="💡" title="Saved tips" summary={tips?.length ? `${tips.length} ${tips.length === 1 ? "tip" : "tips"} · ${tips.filter((x) => x.disclosure === "contacts").length} shared with your contacts' agents` : <span className="text-accent">＋ Add a tip, e.g. a good plumber</span>}>
           <div className="space-y-3 px-5 py-4 sm:px-6">
             <p className="text-sm text-muted">Recommendations for your agent, with sharing you control.</p>
             <p className="text-sm text-muted">Choose who can see each tip. Only tips shared with contacts can answer their matching recommendation requests automatically.</p>

@@ -70,13 +70,13 @@ export const appearanceAttributes = (a: Appearance) => ({ "data-theme": a.theme,
 
 const label = <T extends readonly { id: string; label: string }[]>(list: T, id: string) => list.find((o) => o.id === id)?.label ?? id;
 
-/** "Dark · Blue · Large text" (+ "· Black" when the black dark style can apply, "· Tinted" for a tinted background). */
+/** "Dark theme · Blue · Large text" (+ "· Black dark mode" when it can apply, "· Tinted background"). */
 export function appearanceSummary(a: Appearance): string {
   return [
-    label(THEMES, a.theme),
+    a.theme === "system" ? "Device theme" : `${label(THEMES, a.theme)} theme`,
     label(ACCENTS, a.accent),
     `${label(TEXT_SIZES, a.text)} text`,
-    ...(a.dark === "black" && a.theme !== "light" ? ["Black"] : []),
-    ...(a.tint === "tinted" ? ["Tinted"] : []),
+    ...(a.dark === "black" && a.theme !== "light" ? ["Black dark mode"] : []),
+    ...(a.tint === "tinted" ? ["Tinted background"] : []),
   ].join(" · ");
 }

@@ -24,9 +24,9 @@ describe("Personalise", () => {
   });
 
   it("summarises for the Settings list (dark style only when it can apply)", () => {
-    expect(appearanceSummary(DEFAULT_APPEARANCE)).toBe("System · Green · Standard text");
-    expect(appearanceSummary({ theme: "dark", accent: "blue", text: "xl", dark: "black", tint: "plain" })).toBe("Dark · Blue · Extra large text · Black");
-    expect(appearanceSummary({ theme: "light", accent: "teal", text: "large", dark: "black", tint: "plain" })).toBe("Light · Teal · Large text");
-    expect(appearanceSummary({ theme: "light", accent: "teal", text: "large", dark: "dim", tint: "tinted" })).toBe("Light · Teal · Large text · Tinted");
+    expect(appearanceSummary(DEFAULT_APPEARANCE)).toBe("Device theme · Green · Standard text");
+    expect(appearanceSummary({ theme: "dark", accent: "blue", text: "xl", dark: "black", tint: "plain" })).toBe("Dark theme · Blue · Extra large text · Black dark mode");
+    expect(appearanceSummary({ theme: "light", accent: "teal", text: "large", dark: "black", tint: "plain" })).toBe("Light theme · Teal · Large text");
+    expect(appearanceSummary({ theme: "light", accent: "teal", text: "large", dark: "dim", tint: "tinted" })).toBe("Light theme · Teal · Large text · Tinted background");
   });
 });

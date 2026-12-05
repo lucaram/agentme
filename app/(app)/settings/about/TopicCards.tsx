@@ -134,7 +134,7 @@ export function TopicCard({
 
   return (
     <details name="topics" className={CARD} data-testid={label ? "topic-custom" : `topic-${topic.key}`}>
-      <CardSummary icon={topic.icon} title={topic.title} value={initialValue} share={initialValue ? (topic.alwaysPrivate || !initialShare ? "🔒" : "👥") : null} />
+      <CardSummary icon={topic.icon} title={topic.title} value={initialValue} addLabel={topic.add} share={initialValue ? (topic.alwaysPrivate || !initialShare ? "🔒" : "👥") : null} />
       <div className={BODY}>
         <p className="text-sm text-muted">{topic.hint}</p>
         <Section title={label ? "Details" : SECTION_LABEL[topic.key] ?? "Details"} htmlFor={id}>
@@ -169,7 +169,7 @@ export function AwayCard({ current, currentShare, minDate }: { current: { until:
   const summary = current?.text.split(":")[0] ?? "";
   return (
     <details name="topics" className={CARD} data-testid="topic-away">
-      <CardSummary icon="✈️" title="Away for a while" value={summary} share={summary ? (currentShare ? "👥" : "🔒") : null} />
+      <CardSummary icon="✈️" title="Away for a while" value={summary} addLabel="＋ Add trips or time off" share={summary ? (currentShare ? "👥" : "🔒") : null} />
       <div className={BODY}>
         <p className="text-sm text-muted">Holidays, trips, busy weeks: plans before that day won&apos;t include you. It&apos;s forgotten by itself after that day.</p>
         <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
@@ -215,7 +215,7 @@ export function CustomTopics({ topics }: { topics: { label: string; value: strin
       {topics.map((t) => (
         <TopicCard
           key={t.label}
-          topic={{ key: "interests", icon: "✨", title: t.label, hint: "Your own topic. Shared, it's given when a contact's plan asks about your interests.", placeholder: "", chips: [], shareByDefault: false }}
+          topic={{ key: "interests", icon: "✨", title: t.label, add: "＋ Add", short: t.label, hint: "Your own topic. Shared, it's given when a contact's plan asks about your interests.", placeholder: "", chips: [], shareByDefault: false }}
           label={t.label}
           initialValue={t.value}
           initialShare={t.share}
