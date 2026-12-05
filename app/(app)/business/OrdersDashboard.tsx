@@ -20,14 +20,14 @@ export function OrdersDashboard({ stats: s, days, deliveryPromise = null }: { st
     <section className="space-y-4" aria-label="Orders" data-testid="orders-dashboard">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="hint">Paid orders received in these {days} days. Amounts include delivery fees.</p>
-        <Link href="/chats" className="btn-primary">Handle orders in My Agent</Link>
+        <Link href="/inbox" className="btn-primary">Handle orders in My Agent</Link>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="orders-metrics">
         <Tile title="Orders received" value={String(s.received)} detail={change} />
-        <Tile title="Takings" value={m(s.takings)} detail={s.refunds ? `${m(s.gross)} paid · ${m(s.refunds)} refunded` : "Nothing refunded"} accent />
+        <Tile title="Takings" value={m(s.takings)} detail={s.refunds ? `${m(s.gross)} paid · ${m(s.refunds)} refunded` : "Nothing refunded"} accent href="https://dashboard.stripe.com" link="Payouts in Stripe" testId="orders-takings" />
         <Tile title="Average order" value={s.received ? m(s.average) : "—"} detail={s.received ? `Across ${s.received} ${s.received === 1 ? "order" : "orders"}` : "No orders yet"} />
-        <Tile title="Open now" value={String(openNow)} detail={openNow ? [s.open.toAccept && `${s.open.toAccept} to accept`, s.open.preparing && `${s.open.preparing} being prepared`, s.open.ready && `${s.open.ready} ready`].filter(Boolean).join(" · ") : "Nothing waiting"} warn={s.open.toAccept > 0} />
+        <Tile title="Open now" value={String(openNow)} detail={openNow ? [s.open.toAccept && `${s.open.toAccept} to accept`, s.open.preparing && `${s.open.preparing} being prepared`, s.open.ready && `${s.open.ready} ready`].filter(Boolean).join(" · ") : "Nothing waiting"} warn={s.open.toAccept > 0} href={openNow ? "/inbox" : undefined} link="Handle in My Agent" testId="orders-open-now" />
       </div>
 
       <section className="space-y-2" aria-label="Orders over time">
@@ -132,8 +132,14 @@ function DeliveryBlock({ d, received, promise, money }: { d: DeliveryStats | nul
   );
 }
 
-function Tile({ title, value, detail, accent = false, warn = false }: { title: string; value: string; detail: string; accent?: boolean; warn?: boolean }) {
-  return <div className={`rounded-2xl border p-4 ${warn ? "border-amber-500/40 bg-amber-500/10" : accent ? "border-accent/40 bg-accent-soft/20" : "border-border"}`}><p className="text-xs text-muted">{title}</p><p className="my-2 text-2xl font-semibold sm:text-3xl">{value}</p><p className="text-xs text-muted">{detail}</p></div>;
+/** A figure; with `href`, a tile you can open ("Handle in My Agent ›"): only where there's something to do or manage. */
+function Tile({ title, value, detail, accent = false, warn = false, href, link, testId }: { title: string; value: string; detail: string; accent?: boolean; warn?: boolean; href?: string; link?: string; testId?: string }) {
+  const look = `block rounded-2xl border p-4 ${warn ? "border-amber-500/40 bg-amber-500/10" : accent ? "border-accent/40 bg-accent-soft/20" : "border-border"}`;
+  const body = <><p className="text-xs text-muted">{title}</p><p className="my-2 text-2xl font-semibold sm:text-3xl">{value}</p><p className="text-xs text-muted">{detail}</p>{href && link && <p className="mt-1 text-xs font-medium text-accent">{link} ›</p>}</>;
+  if (!href) return <div className={look} data-testid={testId}>{body}</div>;
+  return href.startsWith("http")
+    ? <a href={href} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:border-accent`} data-testid={testId}>{body}</a>
+    : <Link href={href} className={`${look} transition hover:border-accent`} data-testid={testId}>{body}</Link>;
 }
 
 function Stat({ label, value, note }: { label: string; value: number | string; note?: string }) {
