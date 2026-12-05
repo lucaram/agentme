@@ -168,6 +168,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const readiness = agentReadiness({ about, opening: openingHours, hoursText: details.hours, address: details.address, actions: ways.length, prices: groupItems(offerings.prices).filter((x) => !x.hidden).length });
   const conflicts = await conflictsFor(agent.id);
   const missing = readiness.filter((i) => !i.done);
+  // What's missing, on the card it belongs to (everything but prices lives in About).
+  const aboutTodo = missing.filter((i) => i.key !== "prices");
   const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", waiting ? `❓ ${waiting} customer ${waiting === 1 ? "question" : "questions"} to answer` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
 
   return (
@@ -187,12 +189,12 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
           {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} orders={orders} team={{ summary: teamData.success ? teamSummary(teamData.data) : "Unavailable", content: teamContent }} />}
         </Fold>
         <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : readySummary} badge={{ count: changeList.length, tone: "new" }}>
-          <AgentReadiness items={readiness} conflicts={conflicts} waiting={waiting} />
+          <AgentReadiness conflicts={conflicts} />
           {/* The same cards as the Customer dashboard: each shows where it stands; one open at a time. */}
           <div className="space-y-3 px-5 pb-5 sm:px-6 sm:pb-6" data-testid="knows-parts">
             <KeepOpenedInView name="agent-knows-parts" />
             {/* About: the description, hours and address (one save), then the buttons customers tap. */}
-            <SubFold name="agent-knows-parts" id="about-business" icon="📝" title="About" testId="fold-own-words" summary={about ? about.slice(0, 100) : <span className="text-accent">＋ Add a short description</span>} flush>
+            <SubFold name="agent-knows-parts" id="about-business" icon="📝" title="About" testId="fold-own-words" summary={[...aboutTodo.map((t) => <span key={t.key} className="text-accent">＋ {t.todo}</span>), ...(about.trim().length >= 30 ? [<span key="about">{about.slice(0, 100)}</span>] : [])].flatMap((part, i) => (i ? [<span key={`sep-${i}`}> · </span>, part] : [part]))} flush>
             <section className={BODY} aria-label="About your business">
               <BusinessInfoForm about={about} details={{ hours: details.hours, address: details.address, fromWebsite: Boolean(site?.live_at && (info.hours === undefined || info.address === undefined)), opening: openingHours, note: hoursNote, suggested: openingHours ? null : readHoursText(details.hours) }} />
               <div id="book-or-order" className="scroll-mt-40 border-t border-border pt-4">
