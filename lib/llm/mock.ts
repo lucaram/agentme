@@ -1,4 +1,5 @@
 import { mockOrderParse, type MenuEntry } from "@/lib/ordering/order-parse";
+import { mockTestRead } from "@/lib/agents/test-read";
 import { mockCourierRead } from "@/lib/ordering/courier";
 import { readHoursText } from "@/lib/business/opening-hours";
 import {
@@ -140,6 +141,9 @@ export class MockProvider implements LLMProvider {
         value = { days: Object.entries(read).flatMap(([day, windows]) => (windows ?? []).map(([from, to]) => ({ day, from, to }))), note: "" };
         break;
       }
+      case "test_read":
+        value = mockTestRead(String(ctx.text ?? ""));
+        break;
       case "courier_read":
         value = mockCourierRead(String(ctx.text ?? ""));
         break;

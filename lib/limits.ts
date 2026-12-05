@@ -32,6 +32,8 @@ export const LIMITS = {
   /** Orders a person may place (each opens a payment page). */
   ordersPerUser: { windowSeconds: 3600, max: 20 },
   aboutDraftsPerUser: { windowSeconds: 3600, max: 10 },
+  // "Test your agent" (personal): each test may ask the model for a reply.
+  agentTestsPerUser: { windowSeconds: 3600, max: 30 },
   /** Setting up, removing and testing passkeys. */
   passkeyActionsPerUser: { windowSeconds: 600, max: 30 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */

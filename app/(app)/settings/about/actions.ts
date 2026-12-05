@@ -38,3 +38,19 @@ export async function saveAwayAction(input: { until: string; note: string; share
   revalidatePath("/settings/about");
   return result.ok ? {} : { error: result.error };
 }
+
+/**
+ * "Test your agent": what your agent would really answer a contact's agent (a plan, a recommendation,
+ * or a direct question). Nothing is sent to anyone and nothing is saved.
+ */
+export async function testMyAgentAction(ask: { scenario?: string; question?: string }): Promise<import("@/lib/agents/test-personal").TestResult | { error: string }> {
+  const { user, agent } = await requireAgent();
+  if (agent.type !== "personal") return { error: "This is for personal accounts." };
+  const { hit, describeRetry } = await import("@/lib/limits");
+  const limit = await hit("agentTestsPerUser", user.id);
+  if (!limit.allowed) return { error: `That's a lot of tests. Try again in ${describeRetry(limit.retryAfterSeconds)}.` };
+  const { testPersonalAgent } = await import("@/lib/agents/test-personal");
+  const question = typeof ask?.question === "string" ? ask.question.trim() : "";
+  if (question.length > 500) return { error: "Keep the question under 500 characters." };
+  return testPersonalAgent(agent, question ? { question } : { scenario: String(ask?.scenario ?? "") });
+}

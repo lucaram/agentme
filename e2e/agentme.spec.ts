@@ -567,11 +567,11 @@ test("what your agent knows: topics with quick picks, your own topic, a preview,
   await own.getByRole("button", { name: "Add topic" }).click();
   await expect(page.getByTestId("topic-custom")).toContainText("Music I like");
 
-  // What friends' agents could get.
-  const preview = page.getByTestId("profile-preview");
-  await preview.locator("summary").click();
-  await expect(preview).toContainText("Climbing, Cinema; Music I like: Jazz");
-  await expect(preview.getByRole("list", { name: "Only my agent", exact: true })).toContainText("💸 Budget for going out");
+  // Who can see what: each topic says so (👥 my contacts' agents, 🔒 only my agent).
+  await expect(page.getByTestId("topic-custom")).toContainText("👥");
+  await page.goto("/settings/about/lifestyle");
+  await expect(page.getByTestId("topic-interests")).toContainText("👥");
+  await expect(page.getByTestId("topic-budget")).toContainText("🔒");
 
   // Telling the agent: it offers to remember, and saves only on Save.
   await page.goto("/chats");
