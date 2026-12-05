@@ -33,7 +33,7 @@ export async function disconnectStripe(agentId: string, by: "business" | "stripe
   await db.from("business_ordering").update({ enabled: false, updated_at: now }).eq("agent_id", agentId);
   if (by === "stripe") {
     const { data: agent } = await db.from("agents").select("owner_id").eq("id", agentId).maybeSingle();
-    if (agent) await notify([agent.owner_id], "business", "Stripe was disconnected from AGENTME in your Stripe account, so your agent stopped taking orders. Reconnect in My Business → What your agent knows → Orders.", "/business", { kind: "stripe_disconnected", needsAction: true });
+    if (agent) await notify([agent.owner_id], "business", "Stripe was disconnected from AGENTME in your Stripe account, so your agent stopped taking orders. Reconnect in My Business → What your agent knows about your business → Orders.", "/business", { kind: "stripe_disconnected", needsAction: true });
   }
   return {};
 }
