@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { z } from "zod";
 import { sessionRestriction } from "@/lib/moderation/session";
 import { OwnReport } from "@/lib/moderation/types";
@@ -16,7 +17,10 @@ import { platformModerator, platformOperator } from "@/lib/moderation/access";
 import { listAddresses } from "@/lib/ordering/buyer";
 import { passkeysOf } from "@/lib/passkeys/webauthn";
 
-const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts", anyone: "Anyone", nobody: "Nobody" };
+const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts can reach your agent", anyone: "Anyone can reach your agent", nobody: "Nobody can reach your agent" };
+const add = (text: string) => <span className="text-accent">＋ {text}</span>;
+/** Parts joined with " · " (text or orange "＋" actions). */
+const joined = (parts: React.ReactNode[]) => parts.map((part, i) => <Fragment key={i}>{i ? " · " : ""}{part}</Fragment>);
 
 /** Settings: a short menu; each row shows a summary and opens its own page. */
 export default async function SettingsPage() {
@@ -45,7 +49,7 @@ export default async function SettingsPage() {
   };
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
-  const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" }[] = [
+  const rows: { href: string; icon: string; title: string; summary: React.ReactNode; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
     ...(platformStaff ? [{ href: "/moderation", icon: "🛡️", title: "Platform moderation", summary: "Review reported messages, groups and communities" }] : []),
     {
@@ -54,7 +58,7 @@ export default async function SettingsPage() {
       title: "Profile & account",
       summary: agent.guest
         ? "You're a guest: save your account to keep it"
-        : `${agent.display_name} · @${agent.handle}${!managedBusiness && user.email ? ` · ✉️ ${user.emailConfirmed ? "verified" : "not verified"}` : ""}`,
+        : joined([`${agent.display_name} · @${agent.handle}`, ...(!managedBusiness && user.email ? [user.emailConfirmed ? "email verified" : add("Verify your email")] : [])]),
       testId: "profile-link",
       highlight: agent.guest,
     },
@@ -64,7 +68,7 @@ export default async function SettingsPage() {
           icon: "🧠",
           title: "What your agent knows about you",
           summary: facts?.length
-            ? `${facts.length} ${facts.length === 1 ? "topic" : "topics"} · ${shared} shared with contacts' agents when asked`
+            ? `${facts.length} ${facts.length === 1 ? "topic" : "topics"}${!shared ? ", all private" : shared === facts.length ? ", all shared with your contacts' agents" : `: ${shared} shared with your contacts' agents, ${facts.length - shared} private`}`
             : "When you're free, food & drink, hobbies, where you are, and more",
           testId: "about-you-link",
         }]
@@ -72,11 +76,11 @@ export default async function SettingsPage() {
     ...(personal && !agent.guest
       ? [{
           href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link", fold: "orders" as const,
-          summary: [
-            passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"}` : "No passkey yet",
-            addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"}` : "no address",
-            `offers from ${offers} ${offers === 1 ? "business" : "businesses"}`,
-          ].join(" · "),
+          summary: joined([
+            passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"}` : add("Set up a passkey"),
+            addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"}` : add("Add a delivery address"),
+            offers ? `offers from ${offers} ${offers === 1 ? "business" : "businesses"}` : "no business offers",
+          ]),
         }]
       : []),
     {
@@ -92,8 +96,8 @@ export default async function SettingsPage() {
       title: "Privacy",
       summary: [
         CONTACT_POLICY[agent.contact_policy] ?? agent.contact_policy,
-        agent.group_add_policy === "nobody" ? "Group invites only" : "Contacts can add you to groups",
-        ...(personal && !agent.guest && !managedBusiness ? [agent.discoverable ? "Findable" : "Not findable"] : []),
+        agent.group_add_policy === "nobody" ? "You approve group invites" : "Contacts can add you to groups",
+        ...(personal && !agent.guest && !managedBusiness ? [agent.discoverable ? "Friends can find you" : "Friends can't find you"] : []),
       ].join(" · "),
       testId: "privacy-link",
     },

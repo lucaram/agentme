@@ -16,7 +16,7 @@ test("Personalise: theme, accent and text size apply at once, and follow you to 
   await expect(page.getByText(`I'm @lena${id}, your agent`)).toBeVisible();
 
   await page.goto("/settings");
-  await expect(page.getByTestId("personalise-link")).toContainText("System · Green · Standard text");
+  await expect(page.getByTestId("personalise-link")).toContainText("Device theme · Green · Standard text");
   await page.getByTestId("personalise-link").click();
   const html = page.locator("html");
   await page.getByRole("radio", { name: "Dark", exact: true }).click();
