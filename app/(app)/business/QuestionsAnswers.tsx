@@ -1,23 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addFaqAction, removeFaqAction, updateFaqAction } from "./actions";
 import { AutoGrowTextarea } from "@/components/AutoGrowTextarea";
 import { LoadMore } from "@/components/LoadMore";
 import { PAGE_SIZE } from "@/lib/paging";
+import { ADD_ANSWER_EVENT } from "./CustomerQuestions";
 
 type Faq = { q: string; a: string };
 
 function FaqEditor({ initial, onSave, onCancel, saveLabel }: { initial: Faq; onSave: (f: Faq) => Promise<{ error?: string }>; onCancel?: () => void; saveLabel: string }) {
   const [q, setQ] = useState(initial.q);
   const [a, setA] = useState(initial.a);
+  // A question filled in for you (from the dashboard): you only write the answer.
+  const answerFirst = Boolean(initial.q) && !initial.a;
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
     <div className="space-y-2 rounded-xl border border-border p-3">
       <input className="input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder="Question, e.g. Do you have vegetarian options?" aria-label="Question" />
-      <AutoGrowTextarea className="input" minRows={2} maxRows={8} value={a} onChange={(e) => setA(e.target.value)} maxLength={1000} placeholder="Your answer" aria-label="Answer" />
+      <AutoGrowTextarea className="input" autoFocus={answerFirst} minRows={2} maxRows={8} value={a} onChange={(e) => setA(e.target.value)} maxLength={1000} placeholder="Your answer" aria-label="Answer" />
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <div className="flex gap-2">
         <button
@@ -55,6 +58,18 @@ export function QuestionsAnswers({ faqs }: { faqs: Faq[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  // "＋ Add an answer" in the Customer dashboard: open the form with that question.
+  const [prefill, setPrefill] = useState("");
+  useEffect(() => {
+    const add = (e: Event) => {
+      const q = String((e as CustomEvent<{ q?: string }>).detail?.q ?? "").slice(0, 300);
+      setPrefill(q);
+      setAdding(true);
+      window.setTimeout(() => document.getElementById("add-answer")?.scrollIntoView({ block: "center" }), 50);
+    };
+    window.addEventListener(ADD_ANSWER_EVENT, add);
+    return () => window.removeEventListener(ADD_ANSWER_EVENT, add);
+  }, []);
   const [pending, start] = useTransition();
   // The first few, then more as you scroll (they are all here already).
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -92,14 +107,17 @@ export function QuestionsAnswers({ faqs }: { faqs: Faq[] }) {
       )}
       {faqs.length > shown && <LoadMore onMore={() => setShown((n) => n + PAGE_SIZE)} left={faqs.length - shown} />}
       {adding ? (
+        <div id="add-answer" className="scroll-mt-40">
         <FaqEditor
-          initial={{ q: "", a: "" }}
+          key={prefill}
+          initial={{ q: prefill, a: "" }}
           saveLabel="Add"
-          onCancel={() => setAdding(false)}
+          onCancel={() => { setAdding(false); setPrefill(""); }}
           onSave={async (f) => {
             const result = await addFaqAction(f.q, f.a);
             if (!result.error) {
               setAdding(false);
+              setPrefill("");
               // Show the whole list, so the new answer (added at the end) is in view.
               setShown(Infinity);
               router.refresh();
@@ -107,6 +125,7 @@ export function QuestionsAnswers({ faqs }: { faqs: Faq[] }) {
             return result;
           }}
         />
+        </div>
       ) : (
         <button type="button" className="btn-ghost" onClick={() => setAdding(true)}>＋ Add a question</button>
       )}

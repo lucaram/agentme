@@ -3,6 +3,7 @@ import type { DashboardData } from "@/lib/business/dashboard";
 import { SectionLink } from "@/components/SectionLink";
 import type { OrderStats } from "@/lib/orders/stats";
 import { OrdersDashboard } from "./OrdersDashboard";
+import { CustomerQuestions } from "./CustomerQuestions";
 import { SubFold } from "@/components/SubFold";
 
 const rate = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
@@ -10,7 +11,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "
 const colours = { automatic: "#34d399", team: "#60a5fa", pending: "#fbbf24", unanswered: "#fb7185", closed: "#94a3b8", redirected: "#c084fc" };
 const outcomes = [["automatic", "Agent answered"], ["team", "Team answered"], ["pending", "Awaiting team"], ["unanswered", "Missed questions"], ["closed", "Closed questions"], ["redirected", "Redirected"]] as const;
 
-export function CustomerDashboard({ data, approvedAnswers, orders = null, team = null }: { data: DashboardData | null; approvedAnswers: number; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null; /** People & teams: its filters and figures, and its one-line summary. */ team?: { summary: string; content: React.ReactNode } | null }) {
+export function CustomerDashboard({ data, approvedAnswers, business, orders = null, team = null }: { data: DashboardData | null; approvedAnswers: number; /** For showing questions without your own @handle. */ business: { handle: string; name: string }; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null; /** People & teams: its filters and figures, and its one-line summary. */ team?: { summary: string; content: React.ReactNode } | null }) {
   if (!data) return <div className="space-y-4 p-5 sm:p-6">{team?.content}<p role="alert" className="text-sm text-muted">Customer analytics could not be loaded. Please refresh to try again.</p></div>;
   const t = data.totals;
   const comparable = data.history_since && Date.parse(data.history_since) <= Date.parse(data.start) - data.days * 86400000;
@@ -54,20 +55,7 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null, team =
       <details><summary className="cursor-pointer text-xs text-accent">View daily figures</summary><div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Daily question outcomes in UTC</caption><thead><tr>{["Date", "Questions", "Agent", "Team", "Waiting", "Missed", "Closed", "Redirected"].map((label) => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>{data.daily.map((d) => <tr key={d.day} className="border-t border-border"><th className="p-2 font-normal">{date(d.day)}</th>{[d.total,d.automatic,d.team,d.pending,d.unanswered,d.closed,d.redirected].map((value,i) => <td key={i} className="p-2">{value}</td>)}</tr>)}</tbody></table></div></details>
       <p className="hint">Each question has one outcome. Closed and redirected questions are excluded from missed questions.</p>
     </section>
-    <div className="grid gap-4 lg:grid-cols-2">
-      <section className="rounded-2xl border border-border p-4" aria-label="What customers ask most"><h3 className="font-semibold">What customers ask most</h3><p className="hint mb-4">Repeated wording is grouped, ignoring mentions, punctuation and capitalisation.</p>{data.questions.length ? <ol className="space-y-4">{data.questions.map((q,i) => <li key={q.question}><div className="flex gap-3 text-sm"><span className="text-muted">{i+1}</span><span className="min-w-0 flex-1 break-words">{q.question}</span><b>{q.asked}</b></div><div className="my-2 h-1.5 overflow-hidden rounded-full bg-accent-soft"><div className="h-full rounded-full bg-accent" style={{ width: `${q.asked / data.questions[0].asked * 100}%` }} /></div><p className="text-xs text-muted">{q.automatic} agent answered · {q.needed_team} reached your team</p></li>)}</ol> : <p className="hint">Recurring questions will appear as customers ask them.</p>}{data.unlabelled > 0 && <p className="hint mt-3">{data.unlabelled} recorded requests have no saved question text and are included only in the totals.</p>}</section>
-      <section className="flex self-start flex-col rounded-2xl border border-border p-4" aria-label="Knowledge opportunities">
-        <h3 className="font-semibold">Help your agent answer more</h3>
-        <p className="hint mt-1">Keep approved answers up to date.</p>
-        <SectionLink id="questions-answers" className="btn-primary mt-3 self-start">Questions &amp; Answers</SectionLink>
-        <dl className="my-5 grid gap-2" data-testid="question-outcomes">
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft/30 px-4 py-3"><dt className="whitespace-nowrap text-xs font-semibold">Approved answers</dt><dd className="text-2xl font-semibold">{approvedAnswers}</dd><dd className="col-span-2 text-xs text-muted">Updated in Questions &amp; Answers</dd></div>
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft/30 px-4 py-3"><dt className="whitespace-nowrap text-xs font-semibold">Missed questions</dt><dd className="text-2xl font-semibold" data-testid="outcome-missed">{t.unanswered}</dd><dd className="col-span-2 text-xs text-muted">No answer from your agent or team.</dd></div>
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft/30 px-4 py-3"><dt className="whitespace-nowrap text-xs font-semibold">Closed questions</dt><dd className="text-2xl font-semibold" data-testid="outcome-closed">{t.closed}</dd><dd className="col-span-2 text-xs text-muted">Declined, refused or cancelled.</dd></div>
-          <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft/30 px-4 py-3"><dt className="whitespace-nowrap text-xs font-semibold">Redirected</dt><dd className="text-2xl font-semibold" data-testid="outcome-redirected">{t.redirected}</dd><dd className="col-span-2 text-xs text-muted">Directed elsewhere or asked to clarify.</dd></div>
-        </dl>
-      </section>
-    </div>
+    <CustomerQuestions questions={data.questions} unlabelled={data.unlabelled} approvedAnswers={approvedAnswers} totals={{ unanswered: t.unanswered, closed: t.closed, redirected: t.redirected }} business={business} />
     </SubFold>
     {orders && (
       <SubFold icon="🛒" title="Orders" id="dashboard-orders" testId="dashboard-orders"
