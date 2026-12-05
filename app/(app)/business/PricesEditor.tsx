@@ -8,7 +8,8 @@ import {
   type Item, type Kind, type PriceRow, type PriceType,
 } from "@/lib/business/offerings-shared";
 import { deleteItemAction, hideItemAction, saveItemAction, setSoldOutAction } from "./actions";
-import { orderableReason } from "@/lib/ordering/catalog";
+import { setOrderableAction } from "./ordering-actions";
+import { ORDER_REASON_WHY, orderableReason } from "@/lib/ordering/catalog";
 
 const NO_CATEGORY = "Other";
 type Draft = {
@@ -25,6 +26,11 @@ const draftOf = (i: Item): Draft => ({
   options: i.options.filter((o) => !o.hidden || i.hidden).map((o) => ({ id: o.id, label: o.label ?? "", price: o.price === null ? "" : String(o.price) })),
 });
 
+/** "Can't be ordered: no fixed price", with why on hover. */
+function CantOrder({ reason }: { reason: string }) {
+  return <span className="block text-[11px] text-amber-700 dark:text-amber-400" title={ORDER_REASON_WHY[reason]} data-testid="cant-order">Can&apos;t be ordered: {reason}</span>;
+}
+
 function Tag({ tag }: { tag: string }) {
   return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px]">{TAG_ICON[tag] ? `${TAG_ICON[tag]} ` : ""}{tag}</span>;
 }
@@ -34,7 +40,7 @@ function Tag({ tag }: { tag: string }) {
  * ("10-inch £7.50 · 12-inch £8.50"), tags, and for services how they're priced, how long they take and
  * whether they need booking. Tap one to change anything.
  */
-export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** When the business takes orders: what can't be ordered (and why), and "Sold out today". */ ordering?: { enabled: boolean } }) {
+export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** When the business takes orders: what can't be ordered (and why), and "Sold out today"; with "Only the items I choose", which items customers can order. */ ordering?: { enabled: boolean; menu: "all" | "some" } }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -59,10 +65,37 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const blockedCount = inTab.filter((i) => blocked(i)).length;
   const shown = inTab.filter((i) => (!onlyBlocked || blocked(i)) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
   const sections = categories.map((c) => [c, shown.filter((i) => (i.category ?? NO_CATEGORY) === c)] as const).filter(([, list]) => list.length);
-  // A long list scrolls in its own box (like "What customers can order"), so the page stays short.
+  // A long list scrolls in its own box, so the page stays short.
   const long = inTab.length > LONG_LIST;
   const listBox = useRef<HTMLDivElement>(null);
   useEffect(() => { listBox.current?.scrollTo({ top: 0 }); }, [tab, category, query, onlyBlocked]);
+  // "Only the items I choose" (Orders): each item says whether it's on the order menu, and a
+  // selection mode ticks items on and off. Orders links here (#choose-orderable) to open it.
+  const choosable = ordering?.menu === "some";
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => {
+    const check = () => { if (window.location.hash === "#choose-orderable") setChoosing(true); };
+    check();
+    window.addEventListener("hashchange", check);
+    return () => window.removeEventListener("hashchange", check);
+  }, []);
+  // A tick shows straight away, until the saved list changes (it then agrees) or the save fails.
+  const [ticked, setTicked] = useState<Record<string, { on: boolean; was: boolean }>>({});
+  const isOn = (i: Item) => { const t = ticked[i.group_id]; return t && t.was === i.orderable ? t.on : i.orderable; };
+  const canBeOrdered = items.filter((i) => !orderableReason(i));
+  const chosenCount = canBeOrdered.filter((i) => isOn(i)).length;
+  const toChoose = (list: Item[]) => list.filter((i) => !isOn(i) && !orderableReason(i)).map((i) => i.group_id);
+  const toClear = (list: Item[]) => list.filter((i) => isOn(i)).map((i) => i.group_id);
+  const filtered = Boolean(category || q || onlyBlocked);
+  const setOrderable = (ids: string[], on: boolean, ok: string) => {
+    if (!ids.length) return;
+    setTicked((t) => ({ ...t, ...Object.fromEntries(ids.map((id) => [id, { on, was: items.find((i) => i.group_id === id)?.orderable ?? false }])) }));
+    act(async () => {
+      const result = await setOrderableAction(ids, on);
+      if (result.error) setTicked((t) => Object.fromEntries(Object.entries(t).filter(([id]) => !ids.includes(id))));
+      return result;
+    }, ok);
+  };
   const allCategories = [...new Set(items.filter((i) => i.kind === (draft?.kind ?? tab)).flatMap((i) => (i.category ? [i.category] : [])))];
 
   const act = (fn: () => Promise<{ error?: string }>, ok?: string, close = false) =>
@@ -128,6 +161,28 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
         </p>
       )}
 
+      {choosable && items.length > 0 && (
+        <div id="choose-orderable" className={`flex scroll-mt-40 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border px-3 py-2 text-sm ${choosing ? "border-accent/60 bg-accent-soft" : "border-border"}`} data-testid="choose-orderable">
+          {choosing ? (
+            <>
+              <span className="font-medium">Tick what customers can order</span>
+              <span className="text-xs text-muted">{chosenCount} of {canBeOrdered.length} chosen</span>
+              <button type="button" className="text-xs font-medium text-accent hover:underline disabled:opacity-40" disabled={pending || !toChoose(shown).length}
+                onClick={() => setOrderable(toChoose(shown), true, `Added ${toChoose(shown).length} to your order menu.`)}>Choose all{filtered ? " shown" : ""}</button>
+              <button type="button" className="text-xs text-muted hover:underline disabled:opacity-40" disabled={pending || !toClear(shown).length}
+                onClick={() => setOrderable(toClear(shown), false, "Cleared.")}>Clear all{filtered ? " shown" : ""}</button>
+              <button type="button" className="btn-primary ml-auto px-4 py-1 text-xs" data-testid="done-choosing"
+                onClick={() => { setChoosing(false); if (window.location.hash === "#choose-orderable") window.history.replaceState(null, "", window.location.pathname + window.location.search); }}>Done</button>
+            </>
+          ) : (
+            <>
+              <span>🛒 Customers can order <b>{chosenCount} of {canBeOrdered.length}</b> {canBeOrdered.length === 1 ? "item" : "items"}</span>
+              <button type="button" className="ml-auto text-xs font-medium text-accent hover:underline" onClick={() => setChoosing(true)} data-testid="start-choosing">Choose what customers can order</button>
+            </>
+          )}
+        </div>
+      )}
+
       <div ref={listBox} data-testid="price-list"
         className={long ? "max-h-[65dvh] space-y-2 overflow-y-auto overscroll-contain rounded-2xl border border-border p-2" : "space-y-4"}>
       {sections.map(([name, items]) => (
@@ -135,13 +190,33 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
           {/* In the scroll box, the category's name stays at the top while you scroll through it. */}
           <summary className={`flex cursor-pointer list-none items-center justify-between rounded-t-2xl bg-surface px-4 py-2.5 [&::-webkit-details-marker]:hidden ${long ? "sticky -top-2 z-10 border-b border-border [details:not([open])>&]:rounded-b-2xl [details:not([open])>&]:border-b-0" : ""}`}>
             <span className="font-semibold">{name}</span>
-            <span className="text-xs text-muted">{items.length}</span>
+            <span className="flex items-center gap-3">
+              {choosable && choosing && (toChoose(items).length ? (
+                <button type="button" className="text-xs font-medium text-accent hover:underline" disabled={pending} data-testid="choose-category"
+                  onClick={(e) => { e.preventDefault(); setOrderable(toChoose(items), true, `Added ${name}.`); }}>Choose all</button>
+              ) : toClear(items).length ? (
+                <button type="button" className="text-xs text-muted hover:underline" disabled={pending} data-testid="clear-category"
+                  onClick={(e) => { e.preventDefault(); setOrderable(toClear(items), false, `Cleared ${name}.`); }}>Clear</button>
+              ) : null)}
+              <span className="text-xs text-muted">{items.length}</span>
+            </span>
           </summary>
           <ul className={`divide-y divide-border ${long ? "" : "border-t border-border"}`}>
             {items.map((i) => {
               const changed = i.options.find((o) => o.corrected && o.found_price !== null && o.price !== null && o.found_price !== o.price);
               return (
                 <li key={i.group_id} className="flex items-stretch">
+                  {choosable && choosing ? (
+                    <label className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 ${orderableReason(i) ? "opacity-60" : "cursor-pointer hover:bg-accent-soft"}`} data-testid="choose-item">
+                      <input type="checkbox" className="mt-1" checked={isOn(i)} disabled={Boolean(orderableReason(i)) && !isOn(i)}
+                        onChange={(e) => setOrderable([i.group_id], e.target.checked, e.target.checked ? `${i.item} can be ordered.` : `${i.item} is off your order menu.`)} />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{i.item}</span>
+                        <span className="text-sm text-muted"> · {i.options.filter((o) => !o.hidden || i.hidden).map((o) => `${o.label ? `${o.label} ` : ""}${priceText(o.price, i.price_type, i.currency)}`).join(" · ")}</span>
+                        {orderableReason(i) && <CantOrder reason={orderableReason(i)!} />}
+                      </span>
+                    </label>
+                  ) : (
                   <button type="button" className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-2.5 text-left hover:bg-accent-soft ${i.hidden ? "opacity-50" : ""}`} onClick={() => { setError(null); setDraft(draftOf(i)); }} data-testid="price-item">
                     <span className="min-w-0 flex-1 space-y-0.5">
                       <span className="flex flex-wrap items-center gap-1.5">
@@ -158,12 +233,14 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
                         {i.hidden ? "Hidden from your agent · " : ""}
                         {changed ? `Changed by you · the document says ${formatPrice(changed.found_price!, i.currency)}` : i.added ? "Added by you" : i.corrected ? "Changed by you" : i.source_label ?? ""}
                       </span>
-                      {blocked(i) && !i.hidden && <span className="block text-[11px] text-amber-700 dark:text-amber-400" data-testid="cant-order">Can&apos;t be ordered · {blocked(i)}</span>}
+                      {blocked(i) && !i.hidden && <CantOrder reason={blocked(i)!} />}
+                      {choosable && !isOn(i) && !orderableReason(i) && <span className="block text-[11px] text-muted" data-testid="off-menu">Not on your order menu</span>}
                       {orders && soldOutNow(i) && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid="sold-out">Sold out today · back on sale tomorrow</span>}
                     </span>
                     <span className="mt-1 text-accent" aria-hidden>›</span>
                   </button>
-                  {orders && !blocked(i) && !i.hidden && (
+                  )}
+                  {orders && !choosing && !blocked(i) && !i.hidden && (
                     <button type="button" className="shrink-0 border-l border-border px-3 text-[11px] text-muted hover:bg-accent-soft hover:text-foreground" disabled={pending} data-testid="sold-out-toggle"
                       onClick={() => act(() => setSoldOutAction(i.group_id, !soldOutNow(i)), soldOutNow(i) ? `${i.item} is back on sale.` : `${i.item} is sold out until tomorrow.`)}>
                       {soldOutNow(i) ? "Back on sale" : "Sold out today"}

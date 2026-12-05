@@ -21,9 +21,9 @@ describe("ordering catalogue (UCP)", () => {
   it("only fixed-price, visible items with every option priced can be ordered", () => {
     const [fixed] = groupItems([row({})]);
     expect(orderableReason(fixed)).toBeNull();
-    expect(orderableReason(groupItems([row({ price_type: "from" })])[0])).toBe("Only items with a fixed price can be ordered.");
-    expect(orderableReason(groupItems([row({ hidden: true })])[0])).toBe("Hidden items can't be ordered.");
-    expect(orderableReason(groupItems([row({ price_type: "on_request", price: null })])[0])).toBe("Only items with a fixed price can be ordered.");
+    expect(orderableReason(groupItems([row({ price_type: "from" })])[0])).toBe("no fixed price");
+    expect(orderableReason(groupItems([row({ hidden: true })])[0])).toBe("hidden");
+    expect(orderableReason(groupItems([row({ price_type: "on_request", price: null })])[0])).toBe("no fixed price");
   });
 
   it("the public catalogue: orderable, public items only, options as variants, a hidden option left out", () => {

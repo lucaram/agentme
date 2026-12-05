@@ -259,7 +259,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
             <section className={BODY} aria-label="Prices and facilities">
               {/* Prices right here (read from your menu, price list or website; tap one to change it); facilities on their own page. */}
               <PriceSources sources={priceSourcesNow((allRows ?? []) as SourceRow[], offerings.prices, site?.domain ?? null)} empty={!offerings.prices.length} />
-              <PricesEditor prices={offerings.prices} ordering={{ enabled: ordering.enabled }} />
+              <PricesEditor prices={offerings.prices} ordering={{ enabled: ordering.enabled, menu: ordering.menu }} />
               <nav aria-label="Facilities" className="space-y-2 pt-2">
                 {[
                   { href: "/business/facilities", icon: "🏷️", title: "Facilities", testId: "facilities-link", summary: (() => { const shownFacilities = offerings.facilities.filter((x) => !x.hidden); const yes = shownFacilities.filter((x) => x.status === "yes").map((x) => facilityName(x).label); return shownFacilities.length ? `${yes.length ? yes.slice(0, 3).join(", ") + (yes.length > 3 ? ` and ${yes.length - 3} more` : "") : "None available"}${shownFacilities.some((x) => !x.confirmed) ? " · some to check" : ""}` : "None yet · parking, step-free access, your own…"; })() }

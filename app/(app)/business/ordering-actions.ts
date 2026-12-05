@@ -108,6 +108,32 @@ export async function setOrderableAction(groupIds: string[], orderable: boolean)
   return { skipped: items.length - allowed.length };
 }
 
+/**
+ * "Everything in your Prices" or "Only the items I choose", saved straight away (the items are chosen in
+ * Prices). Choosing for the first time starts with everything that can be ordered ticked, so the
+ * business only unticks what it doesn't sell, and an open shop never ends up with nothing to order.
+ */
+export async function setMenuAction(menu: "all" | "some"): Promise<Out> {
+  const { agent } = await requireBusiness();
+  if (menu !== "all" && menu !== "some") return { error: "Choose what customers can order." };
+  const db = adminClient();
+  if (menu === "some") {
+    const { data: rows } = await db.from("business_prices").select("*").eq("agent_id", agent.id);
+    const all = (rows ?? []) as PriceRow[];
+    if (!all.some((r) => r.orderable)) {
+      const ids = groupItems(all).filter((item) => !orderableReason(item)).map((item) => item.group_id);
+      if (ids.length) {
+        const { error } = await db.from("business_prices").update({ orderable: true }).eq("agent_id", agent.id).in("group_id", ids);
+        if (error) return { error: "Couldn't save that. Please try again." };
+      }
+    }
+  }
+  const { error } = await db.from("business_ordering").upsert({ agent_id: agent.id, menu, updated_at: new Date().toISOString() }, { onConflict: "agent_id" });
+  if (error) return { error: "Couldn't save that. Please try again." };
+  revalidatePath("/business");
+  return {};
+}
+
 /** Connect Stripe (or finish setting it up): the link to Stripe's own pages for this business. */
 export async function connectStripeAction(): Promise<Out & { url?: string }> {
   const owner = await requireOwner();
