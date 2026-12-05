@@ -8,7 +8,7 @@ import { searchAction, type SearchHit, type SearchScope, type SearchSection } fr
 import { openDirectMessage } from "@/app/(app)/actions";
 import { PresenceBadge } from "@/components/presence/PresenceBadge";
 
-/** The tab you're on decides what the header search looks for. */
+/** The tab you're on decides which results come first (the search covers everything). */
 function scopeFor(pathname: string): SearchScope | null {
   if (pathname.startsWith("/chats")) return "chats";
   if (pathname.startsWith("/contacts") || pathname.startsWith("/discover")) return "contacts";
@@ -17,17 +17,14 @@ function scopeFor(pathname: string): SearchScope | null {
   return null;
 }
 
-const PLACEHOLDER: Record<SearchScope, string> = {
-  chats: "🔍 Search chats, contacts and businesses",
-  contacts: "🔍 Search your contacts and businesses",
-  groups: "🔍 Search your groups",
-  communities: "🔍 Search communities",
-};
+const LABEL = "Search chats, people, groups and communities";
+/** The last row: look for anyone in Discover (the search's own last section). */
+const FIND_ROW = "find-on-agentme";
 
 /**
- * One search bar in the header, WhatsApp-style, that searches whatever the
- * current tab is about: chats & contacts, contacts, your groups, or
- * communities (yours and public ones). Picking a result opens it.
+ * One search bar in the header that works the same on every tab: chats,
+ * contacts, your groups, communities (yours and public ones) and businesses,
+ * with what the current tab is about listed first. Picking a result opens it.
  */
 export function ChatSearch() {
   const pathname = usePathname();
@@ -84,12 +81,12 @@ export function ChatSearch() {
         key={scope} // switching tabs starts a fresh search
         type="search"
         role="combobox"
-        aria-label={PLACEHOLDER[scope].replace("🔍 ", "")}
+        aria-label={LABEL}
         aria-expanded={open && hits.length > 0}
         aria-controls="header-search-results"
         aria-activedescendant={open && hits.length ? `header-search-${active}` : undefined}
         className="input py-1.5 text-sm"
-        placeholder={PLACEHOLDER[scope]}
+        placeholder={`🔍 ${LABEL}`}
         value={query}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -126,9 +123,10 @@ export function ChatSearch() {
             <p className="px-3 py-2 text-sm text-muted">Nothing matches “{query.trim()}”.</p>
           ) : (
             <ul role="listbox" aria-label="Search results">
+              {hits.length === 1 && hits[0].key === FIND_ROW && <li role="presentation" className="px-3 pb-1 pt-2 text-sm text-muted">Nothing you know matches “{query.trim()}”.</li>}
               {sections.map((section, k) => (
-                <li key={section.title} role="presentation">
-                  <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{section.title}</p>
+                <li key={section.title} role="presentation" className={section.hits[0]?.key === FIND_ROW ? "mt-1 border-t border-border pt-1" : undefined}>
+                  {section.hits[0]?.key !== FIND_ROW && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">{section.title}</p>}
                   <ul role="presentation">
                     {section.hits.map((hit, j) => {
                       const i = starts[k] + j;
