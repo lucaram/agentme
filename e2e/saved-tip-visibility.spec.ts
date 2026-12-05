@@ -19,7 +19,6 @@ test("tip visibility uses the profile controls and is enforced over real agent-t
     await expect(add.getByRole("radio", { name: /Only my agent/ })).toBeChecked(); await add.getByLabel("Tip topic", { exact: true }).fill("Plumber"); await add.getByLabel("Tip", { exact: true }).fill("Trusted Plumbing Co."); await add.getByRole("button", { name: "Add tip", exact: true }).click();
     const saved = category.getByTestId("saved-tips").getByRole("listitem"); await expect(saved).toHaveCount(1); await expect(saved).toContainText("Only my agent");
     const query = await f.db.from("agent_tips").select("id,disclosure").eq("agent_id", f.luca.agent.id).single(); expect(query.data!.disclosure).toBe("private");
-    await expect(page.getByTestId("profile-preview")).not.toContainText("Trusted Plumbing Co.");
     const client = await new ClientFactory().createFromUrl(`http://localhost:3001/api/a2a/${f.luca.agent.handle}/`);
     const ask = async () => {
       const token = await signAgentToken({ sub: f.marco.agent.id, recipient: f.luca.agent.handle }, process.env.A2A_SIGNING_SECRET!);
@@ -32,12 +31,9 @@ test("tip visibility uses the profile controls and is enforced over real agent-t
     await saved.getByRole("button", { name: "Edit", exact: true }).click(); edit = saved.getByRole("form", { name: "Edit saved tip", exact: true }); await edit.getByText("My contacts' agents", { exact: true }).click(); await edit.getByRole("button", { name: "Save tip", exact: true }).click(); await expect(saved).toContainText("My contacts' agents");
     await expect(edit).toHaveCount(0);
     expect((await ask()).text).toBe("Trusted Plumbing Co.");
-    await page.getByTestId("profile-preview").locator("summary").click();
-    await expect(page.getByTestId("profile-preview").getByRole("list", { name: "My contacts' agents" })).toContainText("Saved tips (matching recommendations only)");
     await saved.getByRole("button", { name: "Edit", exact: true }).click(); await edit.getByText("Only my agent", { exact: true }).click(); await edit.getByRole("button", { name: "Save tip", exact: true }).click(); await expect(saved).toContainText("Only my agent");
     await expect(edit).toHaveCount(0);
     expect(JSON.stringify(await ask())).not.toContain("Trusted Plumbing Co.");
-    await expect(page.getByTestId("profile-preview").getByRole("list", { name: "My contacts' agents" })).toHaveCount(0);
     await page.reload(); await expect(saved).toBeHidden(); await category.locator("summary").click(); await saved.getByRole("button", { name: "Edit", exact: true }).click(); await expect(edit.getByRole("radio", { name: /Only my agent/ })).toBeChecked();
     await category.scrollIntoViewIfNeeded(); await page.screenshot({ path: "test-results/saved-tip-visibility-desktop.png" }); await page.setViewportSize({ width: 390, height: 844 }); await edit.getByRole("radio", { name: /Only my agent/ }).scrollIntoViewIfNeeded(); await page.screenshot({ path: "test-results/saved-tip-visibility-mobile.png" }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally { await Promise.allSettled([context.close()]); await f.cleanup(); }

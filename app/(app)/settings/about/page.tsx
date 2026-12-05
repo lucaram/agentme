@@ -3,8 +3,7 @@ import { TestMyAgent } from "./TestMyAgent";
 import { redirect } from "next/navigation";
 import { requireAgent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { factsByRequest, REQUESTABLE_CATEGORIES, type Fact, type FactCategory, type RequestableCategory } from "@/lib/policy/disclosure";
-import { LIFESTYLE_TOPICS, TOPICS } from "@/lib/profile/topics";
+import { TOPICS } from "@/lib/profile/topics";
 import { AwayCard, CustomTopics, TopicCard } from "./TopicCards";
 import { SavedTips } from "../SavedTips";
 import { Fold } from "@/components/Fold";
@@ -12,16 +11,7 @@ import { OpenFromHash } from "@/components/OpenFromHash";
 
 type Row = { category: string; value: string; disclosure: string; label: string; expires_at: string | null };
 
-const TITLE: Record<RequestableCategory, string> = {
-  availability: "🗓️ When you're free",
-  food: "🍽️ Food & drink",
-  interests: "🎯 Hobbies & interests (and your own topics)",
-  location: "📍 Where you usually are",
-  budget: "💸 Budget for going out",
-  practical: "🏠 Practical",
-};
-
-/** "What your agent knows about you": topics, who sees each, and a preview of what friends' agents can get. */
+/** "What your agent knows about you": topics and who sees each ("Test your agent" shows what a contact's agent would get). */
 export default async function AboutYouPage() {
   const { agent } = await requireAgent();
   if (agent.type !== "personal") redirect("/business");
@@ -37,12 +27,6 @@ export default async function AboutYouPage() {
   const away = get("away");
   const custom = rows.filter((r) => r.category === "custom");
 
-  const shared = rows.filter((r) => r.disclosure === "contacts").map((r) => ({ category: r.category as FactCategory, value: r.value, disclosure: "contacts" as const, label: r.label })) satisfies Fact[];
-  const preview = factsByRequest(shared);
-  const privateTopics = TOPICS.filter((t) => get(t.key) && (t.alwaysPrivate || get(t.key)!.disclosure !== "contacts"));
-  const sharedTips = (tips ?? []).filter((tip) => tip.disclosure === "contacts");
-  const privateTips = (tips ?? []).some((tip) => tip.disclosure === "private");
-  const sharedCount = REQUESTABLE_CATEGORIES.filter((c) => preview[c]).length + (sharedTips.length ? 1 : 0);
 
   return (
     <div className="space-y-5">
@@ -59,47 +43,6 @@ export default async function AboutYouPage() {
           <p>🔒 Only my agent - Private, never shared with anyone</p>
         </div>
       </div>
-
-      {/* Not a topic: a read-only view of what's shared, in the agents' colours. */}
-      <details className="group rounded-2xl border border-agent-border bg-agent transition-shadow open:shadow-2xl" data-testid="profile-preview">
-        <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-4 py-3 transition-colors hover:bg-accent-soft group-open:rounded-b-none">
-          <span className="text-xl" aria-hidden>👁️</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">Preview what agents can see</span>
-            <span className="block text-xs text-muted">
-              What your agent can share when a contact&apos;s agent asks ·{" "}
-              {sharedCount
-                ? `${sharedCount} ${sharedCount === 1 ? "topic" : "topics"} shared`
-                : "nothing shared yet"}
-            </span>
-          </span>
-          <span className="text-muted transition group-open:rotate-90" aria-hidden>›</span>
-        </summary>
-        <div className="space-y-2 border-t border-agent-border px-4 py-3 text-sm">
-          <div className="space-y-1">
-            <p className="font-medium">My contacts&apos; agents can see:</p>
-            {REQUESTABLE_CATEGORIES.some((c) => preview[c]) || sharedTips.length > 0 ? (
-              <ul className="space-y-1 text-muted" aria-label="My contacts' agents">
-                {REQUESTABLE_CATEGORIES.filter((c) => preview[c]).map((c) => (
-                  <li key={c}>{TITLE[c]}</li>
-                ))}
-                {sharedTips.length > 0 && <li>💡 Saved tips (matching recommendations only)</li>}
-              </ul>
-            ) : (
-              <p className="text-muted">Nothing shared yet.</p>
-            )}
-          </div>
-          {(privateTopics.length > 0 || privateTips) && (
-            <div className="space-y-1 pt-3">
-              <p className="font-medium">Only my agent can see:</p>
-              <ul className="space-y-1 text-muted" aria-label="Only my agent">
-                {privateTopics.map((topic) => <li key={topic.key}>{topic.icon} {LIFESTYLE_TOPICS.some((item) => item.key === topic.key) ? "Lifestyle > " : ""}{topic.title}</li>)}
-                {privateTips && <li>💡 Private saved tips</li>}
-              </ul>
-            </div>
-          )}
-        </div>
-      </details>
 
       <section className="space-y-2" aria-label="Topics">
         <TopicCard topic={TOPICS.find((topic) => topic.key === "availability")!} initialValue={get("availability")?.value ?? ""} initialShare={get("availability")?.disclosure === "contacts"} />
