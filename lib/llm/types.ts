@@ -22,6 +22,7 @@ export type LLMPurpose =
   | "compare_cells" // a business's answers read into short facts for the comparison card
   | "order_parse" // an order read from the owner's words against one business's menu
   | "courier_read" // a courier's message about one delivery (pasted or a screenshot), read for the business
+  | "test_read" // "Test your agent" (personal): a contact's own words read as the request their agent would send
   | "about_draft" // a better "About your business", from what the business already told its agent
   | "hours_read" // opening hours written in words, read into days (when the plain reader can't)
   | "profile_extract" // what the owner said about themselves, compared with their saved profile

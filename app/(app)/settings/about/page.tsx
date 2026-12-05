@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TestMyAgent } from "./TestMyAgent";
 import { redirect } from "next/navigation";
 import { requireAgent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -48,7 +49,10 @@ export default async function AboutYouPage() {
       <OpenFromHash />
       <Link href="/settings" className="text-sm text-accent">‹ Settings</Link>
       <div>
-        <h1 className="text-lg font-semibold">What your agent knows about you</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-lg font-semibold">What your agent knows about you</h1>
+          <TestMyAgent />
+        </div>
         <p className="text-xs text-muted">
           Your agent uses this to plan for you. 👥 items are given to a contact&apos;s agent only when their plan asks for that kind of thing; 🔒 items are
           never given to anyone. You can also tell your agent in My Agent (e.g. “I&apos;m vegetarian now”) and it offers to save it here.
