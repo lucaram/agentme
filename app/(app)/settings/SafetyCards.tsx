@@ -21,9 +21,16 @@ export function safetySummary(s: SafetyState): string {
   return `${s.restriction ? "Account restricted" : "Account active"} · ${s.reports.length ? `${plural(s.reports.length, "report")}${s.moreReports ? "+" : ""}` : "no reports"}`;
 }
 
+/** The account's standing word, coloured: green when active, amber when restricted, red when banned. */
+function Standing({ restriction, children }: { restriction: string | null; children: React.ReactNode }) {
+  const tone = !restriction ? "text-emerald-700 dark:text-emerald-400"
+    : restriction === "Permanently banned" ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400";
+  return <span className={`font-semibold ${tone}`} data-testid="account-standing">{children}</span>;
+}
+
 /**
  * Safety, inside its card on the Settings page: your Account status (restrictions, decisions, appeals)
- * and the Reports you made (about groups and communities). Each shows where it stands and
+ * and the Reports you made (about messages, groups and communities). Each shows where it stands and
  * the latest items; the full pages have the details and appeals.
  */
 export function SafetyCards({ state }: { state: SafetyState }) {
@@ -31,13 +38,15 @@ export function SafetyCards({ state }: { state: SafetyState }) {
   return (
     <section className="space-y-2" aria-label="Safety">
       <SettingsCard id="account-status-card" name="safety" icon="🪪" title="Account status" testId="safety-account-status"
-        value={state.restriction ?? "Active, no restrictions"}>
-        <p className="text-sm">{state.restriction ? `${state.restriction}. You can see why, and appeal, on your Account status page.` : "Your account is active: nothing is restricted."}</p>
+        value={state.restriction ? <Standing restriction={state.restriction}>● {state.restriction}</Standing> : <><Standing restriction={null}>● Active</Standing>, no restrictions</>}>
+        <p className="text-sm">{state.restriction
+          ? <><Standing restriction={state.restriction}>{state.restriction}</Standing>. You can see why, and appeal, on your Account status page.</>
+          : <>Your account is <Standing restriction={null}>active</Standing>: nothing is restricted.</>}</p>
         <Link href="/account-status" className="inline-block text-sm text-accent underline" data-testid="safety-account-status-link">Open Account status ›</Link>
       </SettingsCard>
       <SettingsCard id="reports-made" name="safety" icon="📨" title="Reports you made" testId="safety-reports"
         value={state.reports.length ? `${plural(state.reports.length, "report")}${state.moreReports ? "+" : ""}${open ? ` · ${open} still open` : ""}` : "No reports"}>
-        <p className="text-xs text-muted">Private reports you sent to AGENTME about groups and communities.</p>
+        <p className="text-xs text-muted">Private reports you sent to AGENTME about messages, groups and communities.</p>
         {state.reports.length ? (
           <ul className="divide-y divide-border rounded-xl border border-border" data-testid="safety-recent-reports">
             {state.reports.slice(0, 3).map((r) => (
