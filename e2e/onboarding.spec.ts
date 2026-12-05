@@ -58,7 +58,7 @@ test("optional personal details arrive in Settings with explicit sharing and rem
     ]));
     await page.getByTestId("setup-invitation").getByRole("button", { name: "Add details", exact: true }).click(); await expect(page).toHaveURL(/\/settings\/about$/);
     await expect(page.getByTestId("topic-availability")).toContainText("Saturday evenings");
-    await page.getByTestId("topic-lifestyle").click(); await expect(page).toHaveURL(/\/settings\/about\/lifestyle$/);
+    await page.getByTestId("topic-lifestyle").locator("summary").first().click(); await expect(page.getByTestId("lifestyle-topics")).toBeVisible();
     const savedFood = page.getByTestId("topic-food"); await savedFood.locator("summary").click();
     await expect(savedFood.getByRole("radio", { name: /My contacts' agents/ })).toBeChecked();
     const hobbies = page.getByTestId("topic-interests"); await hobbies.locator("summary").click(); await expect(hobbies.getByRole("radio", { name: /Only my agent/ })).toBeChecked();
