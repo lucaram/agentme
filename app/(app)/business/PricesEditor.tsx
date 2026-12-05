@@ -16,6 +16,8 @@ type Draft = {
   group_id: string | null; kind: Kind; category: string; item: string; description: string; tags: string[]; price_type: PriceType; currency: string;
   duration: string; needs_booking: boolean; options: { id: string | null; label: string; price: string }[];
 };
+/** More categories than this and they're chosen from a dropdown instead of chips. */
+const CHIP_CATEGORIES = 5;
 /** More items than this and the list scrolls in its own box. */
 const LONG_LIST = 8;
 
@@ -144,7 +146,15 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
           </button>
         )}
       </div>
-      {categories.length > 1 && (
+      {/* Many categories: one dropdown (chips would run off the edge). A few: chips. */}
+      {categories.length > CHIP_CATEGORIES && (
+        <select className="input w-auto max-w-full py-1.5 text-sm" aria-label="Category" data-testid="category-select"
+          value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
+          <option value="">All categories ({inTab.length})</option>
+          {categories.map((c) => <option key={c} value={c}>{c} ({inTab.filter((i) => (i.category ?? NO_CATEGORY) === c).length})</option>)}
+        </select>
+      )}
+      {categories.length > 1 && categories.length <= CHIP_CATEGORIES && (
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto" aria-label="Categories">
           {[null, ...categories].map((c) => (
             <button key={c ?? "all"} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
