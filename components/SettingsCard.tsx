@@ -11,8 +11,8 @@ export const SETTINGS_CARD_BODY = "space-y-6 border-t border-border px-5 py-5 sm
 export function CardSummary({ icon, title, value, share, accent, addLabel = "＋ Add" }: {
   icon: string;
   title: string;
-  /** What's saved ("" shows the add label); leave out for no second line. */
-  value?: string;
+  /** What's saved ("" shows the add label; it can carry a coloured status word); leave out for no second line. */
+  value?: React.ReactNode;
   share?: "👥" | "🔒" | null;
   accent?: string;
   addLabel?: string;
@@ -37,7 +37,7 @@ export function SettingsCard({ id, name, icon, title, value, share, addLabel, te
   name?: string;
   icon: string;
   title: string;
-  value?: string;
+  value?: React.ReactNode;
   share?: "👥" | "🔒" | null;
   addLabel?: string;
   testId?: string;

@@ -29,7 +29,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     <div className="space-y-4">
       <RealtimeRefresh channel="my-platform-reports" tables={["platform_notifications"]} />
       <h1 className="text-xl font-semibold">Reports you made</h1>
-      <p className="text-sm text-muted">Private reports sent to AGENTME about groups and communities.</p>
+      <p className="text-sm text-muted">Private reports sent to AGENTME about messages, groups and communities.</p>
       {error ? (
         <p role="alert">Couldn&apos;t load your reports. Try again.</p>
       ) : rows.length ? (
