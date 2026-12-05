@@ -42,7 +42,7 @@ export function OpeningHoursField({ initial, note: initialNote, written, suggest
       {reading && <p className="hint" role="status">Reading your opening hours…</p>}
       {read === "read" && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="hours-read">We&apos;ve set these from “{written}”. Check them, then Save.</p>}
       {read === "unread" && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status">You wrote “{written}”. Please set your hours day by day below.</p>}
-      <HoursEditor hours={hours} onChange={setHours} testId="opening-day" disabled={reading} />
+      <HoursEditor hours={hours} onChange={setHours} testId="opening-day" disabled={reading} presets />
       <label className="block text-sm">
         <span className="label">Anything else about your hours <span className="font-normal text-muted">(optional)</span></span>
         <input className="input" name="hours_note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={100} placeholder="e.g. Kitchen closes 30 minutes earlier" />
