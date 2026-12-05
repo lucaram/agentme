@@ -48,7 +48,7 @@ export default async function ProfileSettingsPage({ searchParams }: PageProps<"/
         <p className="hint">Your address @{agent.handle} is permanent.</p>
         <AvatarChoice key={agent.avatar} options={avatarsFor(agent.type, agent.avatar)} initial={agent.avatar} business={agent.type === "business"} />
         {!agent.guest && !managedBusiness && (
-          <p className="text-sm">✉️ {user.email && user.emailConfirmed ? `${maskEmail(user.email)} ✓` : "Your email isn't verified yet."}</p>
+          <p className="text-sm">✉️ {user.email && user.emailConfirmed ? `${maskEmail(user.email)} ✓` : user.email ? "Your email isn't verified yet." : "No email on this account."}</p>
         )}
         <div className="flex justify-end border-t border-border pt-4">
           <button className="btn-primary px-6">Save</button>

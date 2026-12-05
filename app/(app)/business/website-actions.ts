@@ -21,6 +21,7 @@ import { draftBusinessAnswer } from "@/lib/agents/respond";
 import { handleBusinessInbox } from "@/lib/business/team-reply";
 import { realPerson } from "@/lib/identities";
 import { describeRetry, hit } from "@/lib/limits";
+import { realEmail } from "@/lib/signin/emails";
 import { withUsageContext } from "@/lib/usage/context";
 
 type Out = { error?: string };
@@ -67,7 +68,7 @@ async function ownerEmail(user: Awaited<ReturnType<typeof requireAgent>>["user"]
   if (!person) return { email: null, emailConfirmed: false };
   if (person === user.id) return { email: user.email ?? null, emailConfirmed: Boolean(user.emailConfirmed) };
   const { data } = await adminClient().auth.admin.getUserById(person);
-  return { email: data.user?.email ?? null, emailConfirmed: Boolean(data.user?.email_confirmed_at) };
+  return { email: realEmail(data.user?.email), emailConfirmed: Boolean(realEmail(data.user?.email) && data.user?.email_confirmed_at) };
 }
 
 /** Live progress while the website is read ("Reading… Menu ✓"). */

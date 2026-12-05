@@ -50,5 +50,6 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   await forgetPerson();
-  redirect("/login");
+  // Signed out on purpose: this device's key waits for "Continue as …" instead of signing straight back in.
+  redirect("/login?signed-out=1");
 }

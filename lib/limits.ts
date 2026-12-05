@@ -36,6 +36,15 @@ export const LIMITS = {
   agentTestsPerUser: { windowSeconds: 3600, max: 30 },
   /** Setting up, removing and testing passkeys. */
   passkeyActionsPerUser: { windowSeconds: 600, max: 30 },
+  /** New accounts made with a device key: per trusted address, and all together (when no address can be trusted). */
+  signupsPerIp: { windowSeconds: 3600, max: 10 },
+  signupsAll: { windowSeconds: 3600, max: 300 },
+  /** Signing in with a passkey or a device key, and the challenges for it. */
+  signInsPerIp: { windowSeconds: 600, max: 60 },
+  signInsAll: { windowSeconds: 60, max: 600 },
+  signInsPerDeviceKey: { windowSeconds: 600, max: 30 },
+  /** "Make this device your key" (signed in already). */
+  deviceLinksPerUser: { windowSeconds: 600, max: 10 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */
   ucpPerIp: { windowSeconds: 60, max: 60 },
   ucpPerBusiness: { windowSeconds: 60, max: 600 },

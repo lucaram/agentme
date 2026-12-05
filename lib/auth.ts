@@ -6,6 +6,7 @@ import { getAgentForUser, type AgentRow } from "@/lib/data/agents";
 import { sessionRestriction } from "@/lib/moderation/session";
 import { z } from "zod";
 import type { BusinessRole } from "@/lib/business/permissions";
+import { realEmail } from "@/lib/signin/emails";
 import { adminClient } from "@/lib/supabase/admin";
 
 export type SessionUser = {
@@ -31,7 +32,8 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   if (!context.success || !context.data.user_id) return null;
   const effective = context.data.user_id === data.user.id ? data.user : (await adminClient().auth.admin.getUserById(context.data.user_id)).data.user;
   if (!effective) return null;
-  return { id: effective.id, email: effective.email ?? null, emailConfirmed: Boolean(effective.email_confirmed_at), isAnonymous: Boolean(data.user.is_anonymous), actorId: data.user.id, signInEmail: data.user.email ?? null, businessRole: context.data.role, working: context.data.working };
+  // A device-key account's server-only address isn't an email: it reads as none.
+  return { id: effective.id, email: realEmail(effective.email), emailConfirmed: Boolean(realEmail(effective.email) && effective.email_confirmed_at), isAnonymous: Boolean(data.user.is_anonymous), actorId: data.user.id, signInEmail: realEmail(data.user.email), businessRole: context.data.role, working: context.data.working };
 });
 
 export async function requireUser(): Promise<SessionUser> {

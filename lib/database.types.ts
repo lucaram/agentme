@@ -518,9 +518,19 @@ isOneToOne: true
                   Update: { enabled?: boolean; pickup?: boolean; notice_minutes?: number; min_order?: number; max_order?: number; currency?: string; timezone?: string; hours?: Json; contacts_only?: boolean; updated_at?: string; delivery?: boolean; delivery_areas?: string[]; delivery_fee?: number; delivery_min_order?: number; delivery_notice_minutes?: number; delivery_hours?: Json; pickup_same_as_opening?: boolean; delivery_same_as_pickup?: boolean; menu?: string; paused_until?: string | null; busy_extra_minutes?: number; busy_until?: string | null; slot_capacity?: number | null; courier_partner_id?: string | null }
                   Relationships: []
                 },"passkeys": {
-                  Row: { id: string; user_id: string; credential_id: string; public_key: string; counter: number; transports: string[]; name: string; created_at: string; last_used_at: string | null }
-                  Insert: { id?: string; user_id: string; credential_id: string; public_key: string; counter?: number; transports?: string[]; name: string; created_at?: string; last_used_at?: string | null }
-                  Update: { counter?: number; transports?: string[]; name?: string; last_used_at?: string | null }
+                  Row: { id: string; user_id: string; credential_id: string; public_key: string; counter: number; transports: string[]; name: string; created_at: string; last_used_at: string | null; device_type: string | null; backed_up: boolean | null }
+                  Insert: { id?: string; user_id: string; credential_id: string; public_key: string; counter?: number; transports?: string[]; name: string; created_at?: string; last_used_at?: string | null; device_type?: string | null; backed_up?: boolean | null }
+                  Update: { counter?: number; transports?: string[]; name?: string; last_used_at?: string | null; device_type?: string | null; backed_up?: boolean | null }
+                  Relationships: []
+                },"device_keys": {
+                  Row: { id: string; user_id: string; public_key: Json; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
+                  Insert: { id?: string; user_id: string; public_key: Json; label: string; created_at?: string; last_used_at?: string | null; revoked_at?: string | null }
+                  Update: { label?: string; last_used_at?: string | null; revoked_at?: string | null }
+                  Relationships: []
+                },"auth_challenges": {
+                  Row: { id: string; purpose: string; challenge: string; user_id: string | null; data: Json; expires_at: string; used_at: string | null; created_at: string }
+                  Insert: { id?: string; purpose: string; challenge: string; user_id?: string | null; data?: Json; expires_at: string; used_at?: string | null; created_at?: string }
+                  Update: { used_at?: string | null }
                   Relationships: []
                 },"webauthn_challenges": {
                   Row: { id: string; user_id: string; purpose: string; challenge: string; mandate_id: string | null; expires_at: string; used_at: string | null; created_at: string }

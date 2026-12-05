@@ -62,6 +62,7 @@ import { teamSummary } from "@/components/business/TeamPerformance";
 import { businessOrderStats } from "@/lib/orders/stats-server";
 import { StaffSection } from "@/components/business/StaffSection";
 import { BusinessAnswerSuggestion } from "@/components/business/StaffForms";
+import { realEmail } from "@/lib/signin/emails";
 import { openMyAgent } from "../actions";
 
 type Info = { about?: string; customers?: string; description?: string; hours?: string; address?: string; website?: string | null; faqs?: { q: string; a: string }[] };
@@ -117,7 +118,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
     supabase.rpc("mark_notices_seen", { p_area: "business" }),
   ]);
   const personEmail = person && person !== user.id ? (await adminClient().auth.admin.getUserById(person)).data.user : null;
-  const email = person === user.id ? { address: user.email ?? null, confirmed: Boolean(user.emailConfirmed) } : { address: personEmail?.email ?? null, confirmed: Boolean(personEmail?.email_confirmed_at) };
+  const email = person === user.id ? { address: user.email ?? null, confirmed: Boolean(user.emailConfirmed) } : { address: realEmail(personEmail?.email), confirmed: Boolean(realEmail(personEmail?.email) && personEmail?.email_confirmed_at) };
   const details = publicBusinessDetails(info, site);
   // Opening hours, day by day (once confirmed); until then, the hours written in words, read into days.
   const savedOpening = HoursSchema.safeParse((info as { opening_hours?: unknown }).opening_hours);

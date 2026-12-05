@@ -1,0 +1,132 @@
+"use server";
+
+import { createHash } from "node:crypto";
+import { headers } from "next/headers";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
+import { requireUser } from "@/lib/auth";
+import { getAgentForUser } from "@/lib/data/agents";
+import { forgetPerson } from "@/lib/identities";
+import { restoreIdentityAppearance } from "@/lib/appearance-server";
+import { registerAccountEmail } from "@/lib/people/matching";
+import { describeRetry, hit, type LimitName } from "@/lib/limits";
+import { ipTrustFromEnv, trustedClientIp } from "@/lib/a2a/client-ip";
+import { realEmail } from "@/lib/signin/emails";
+import { deviceLabel } from "@/lib/signin/device-crypto";
+import {
+  beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
+} from "@/lib/signin/device-login";
+
+/**
+ * Signing up and in without a password (see lib/signin/device-login.ts): each step is rate-limited,
+ * checked, and only then does a session start. What comes back is what the browser keeps next to its
+ * key: the key's id and whose account it is ("Continue as Luca").
+ */
+
+type Err = { error: string };
+export type SignedIn = { keyId: string | null; userId: string; handle: string | null; name: string | null };
+
+/** Per trusted address (when there is one) and for everyone together. */
+async function allowed(perIp: LimitName, all: LimitName): Promise<Err | null> {
+  const ip = trustedClientIp(await headers(), ipTrustFromEnv());
+  const checks = [...(ip ? [hit(perIp, createHash("sha256").update(ip).digest("hex").slice(0, 32))] : []), hit(all, "all")];
+  for (const result of await Promise.all(checks)) if (!result.allowed) return { error: `Too many tries. Please wait ${describeRetry(result.retryAfterSeconds)}.` };
+  return null;
+}
+
+const thisDevice = async () => deviceLabel((await headers()).get("user-agent"));
+
+/** After any sign-in: a fresh person (no business switched into), their email matchable, their look restored. */
+async function signedIn(userId: string, keyId: string | null): Promise<SignedIn | Err> {
+  const started = await startSession(userId, await createClient());
+  if ("error" in started) return started;
+  await forgetPerson();
+  const [agent, { data }] = await Promise.all([getAgentForUser(userId), adminClient().auth.admin.getUserById(userId)]);
+  if (agent) await registerAccountEmail(agent.id, { email: realEmail(data.user?.email), emailConfirmed: Boolean(data.user?.email_confirmed_at) });
+  await restoreIdentityAppearance();
+  return { keyId, userId, handle: agent?.handle ?? null, name: agent?.display_name ?? null };
+}
+
+const failed = (e: unknown): Err => { console.error("sign-in step failed", e instanceof Error ? e.message : e); return { error: "Something went wrong. Please try again." }; };
+
+// ---------------------------------------------------------------- sign up
+
+export async function beginSignupAction() {
+  const limited = await allowed("signupsPerIp", "signupsAll");
+  if (limited) return limited;
+  try { return { ...(await beginSignup()), label: await thisDevice() }; } catch (e) { return failed(e); }
+}
+
+export async function finishSignupAction(input: { challengeId: string; registration: RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
+  try {
+    const made = await finishSignup(input);
+    return "error" in made ? made : await signedIn(made.userId, made.keyId);
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- sign in with this device's key (silent)
+
+export async function deviceChallengeAction() {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return await deviceChallenge(); } catch (e) { return failed(e); }
+}
+
+export async function deviceLoginAction(input: { keyId: string; challengeId: string; signature: string }): Promise<(SignedIn | (Err & { forget?: boolean }))> {
+  const perKey = await hit("signInsPerDeviceKey", String(input?.keyId ?? "").slice(0, 64));
+  if (!perKey.allowed) return { error: `Too many tries. Please wait ${describeRetry(perKey.retryAfterSeconds)}.` };
+  try {
+    const checked = await deviceLogin(input);
+    return "error" in checked ? checked : await signedIn(checked.userId, String(input.keyId));
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- sign in with a passkey
+
+export async function beginPasskeyLoginAction() {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return { ...(await beginPasskeyLogin()), label: await thisDevice() }; } catch (e) { return failed(e); }
+}
+
+export async function finishPasskeyLoginAction(input: { challengeId: string; response: AuthenticationResponseJSON; device?: NewDevice }): Promise<SignedIn | Err> {
+  try {
+    const checked = await finishPasskeyLogin(input);
+    return "error" in checked ? checked : await signedIn(checked.userId, checked.keyId);
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- make this device your key (signed in)
+
+/** The signed-in person (not a business they're working as): their key, their account. */
+async function signedInPerson(): Promise<Err | { personId: string }> {
+  const user = await requireUser();
+  const personId = user.actorId ?? user.id;
+  const limit = await hit("deviceLinksPerUser", personId);
+  if (!limit.allowed) return { error: `Too many tries. Please wait ${describeRetry(limit.retryAfterSeconds)}.` };
+  const { data } = await adminClient().auth.admin.getUserById(personId);
+  if (!data.user || data.user.is_anonymous) return { error: "Save your account first." };
+  if (!data.user.email_confirmed_at) return { error: "Confirm your email first, then try again." };
+  return { personId };
+}
+
+export async function beginLinkAction() {
+  const who = await signedInPerson();
+  if ("error" in who) return who;
+  try {
+    const agent = await getAgentForUser(who.personId);
+    return { ...(await beginLink(who.personId, agent ? `@${agent.handle}` : "AGENTME")), label: await thisDevice() };
+  } catch (e) { return failed(e); }
+}
+
+export async function finishLinkAction(input: { challengeId: string; response: AuthenticationResponseJSON | RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
+  const who = await signedInPerson();
+  if ("error" in who) return who;
+  try {
+    const linked = await finishLink(who.personId, input);
+    if ("error" in linked) return linked;
+    const agent = await getAgentForUser(who.personId);
+    return { keyId: linked.keyId, userId: who.personId, handle: agent?.handle ?? null, name: agent?.display_name ?? null };
+  } catch (e) { return failed(e); }
+}

@@ -18,6 +18,7 @@ import { SetupInvitation } from "@/components/onboarding/SetupInvitation";
 import { PresenceProvider } from "@/components/presence/PresenceProvider";
 import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard";
 import { NotificationProvider } from "@/components/notifications/NotificationProvider";
+import { MakeDeviceKey } from "@/components/signin/MakeDeviceKey";
 
 // Requests that need your answer live in My Agent; Find people is inside Contacts; Activity inside Settings.
 const NAV = [
@@ -66,6 +67,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           ))}
         </nav>
       </header>
+      {/* Once per device: "Make this device your key" (sign in without a password from then on). */}
+      <MakeDeviceKey personId={user.actorId ?? user.id} eligible={!agent.guest && !user.isAnonymous && !user.working && Boolean(user.emailConfirmed)} handle={user.working ? null : agent.handle} name={user.working ? null : agent.display_name} />
       {agent.guest && (
         <p className="mx-4 mt-3 rounded-xl bg-accent-soft px-3 py-2 text-sm" data-testid="guest-banner">
           You&apos;re here as a guest.{" "}
