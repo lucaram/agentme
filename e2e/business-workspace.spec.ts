@@ -29,8 +29,8 @@ test("business workspace preserves agent information, custom actions, documents 
     const sectionTitles = await shop.getByTestId("business-sections").locator(":scope > details > summary").allTextContents();
     expect(sectionTitles).toHaveLength(4);
     for (const [i, title] of ["Customer dashboard", "What your agent knows", "Staff & access", "Public page & sharing"].entries()) expect(sectionTitles[i]).toContain(title);
-    // Q&A is a tab of "What your agent knows": its count is a total (grey), and the section's summary names it.
-    await expect(shop.getByTestId("fold-faqs-badge")).toHaveText("2");
+    // Q&A is a card inside "What your agent knows": its row says how many answers there are, and so does the section's summary.
+    await expect(shop.getByTestId("fold-faqs").locator("summary").first()).toContainText("2 approved answers");
     await expect(shop.getByTestId("fold-knows").locator("summary").first()).toContainText("2 answers");
     await expect(shop.getByRole("link", { name: /questions? awaiting your team/ })).toHaveCount(0);
     await expect(shop.locator("details[open]")).toHaveCount(0);
@@ -168,8 +168,8 @@ test("business workspace preserves agent information, custom actions, documents 
     for(let visit=0;visit<2;visit++) {
       await knowledge.getByRole("link",{name:"Questions & Answers",exact:true}).click();
       await expect(shop.getByTestId("fold-faqs")).toBeVisible();
-      await expect(shop.getByTestId("fold-faqs-tab")).toBeFocused();
-      await expect(shop.getByTestId("fold-faqs-tab")).toBeInViewport();
+      await expect(shop.getByTestId("fold-faqs").locator("summary").first()).toBeFocused();
+      await expect(shop.getByTestId("fold-faqs").locator("summary").first()).toBeInViewport();
       await openDashboard(shop);
     }
     await expect(dashboard.getByRole("img", { name: /Daily recorded questions/ })).toBeVisible();
