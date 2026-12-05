@@ -16,7 +16,7 @@ export async function submitPlatformReport(input: z.infer<typeof ReportInput>, l
   const value = parsed.data;
   const db = await createClient();
   const { data, error } = await db.rpc("submit_platform_report", { p_kind: value.kind, p_target: value.target, p_category: value.category, p_reason: value.reason, p_evidence: value.evidence, p_versions: value.versions });
-  if (error) return { error: error.message.includes("already reported") ? "You already reported this space today. You can track it in Your reports." : error.message.includes("evidence") ? "Some selected messages are no longer available. Remove or reselect the evidence and try again." : "Couldn't submit this report. You must belong to the space. You can submit up to five reports a day." };
+  if (error) return { error: error.message.includes("already reported") ? "You already reported this space today. You can track it in Settings → Safety → Reports you made." : error.message.includes("evidence") ? "Some selected messages are no longer available. Remove or reselect the evidence and try again." : "Couldn't submit this report. You must belong to the space. You can submit up to five reports a day." };
   const result = z.object({ id: z.uuid(), duplicate: z.boolean() }).safeParse(data); if (!result.success) return { error: "Couldn't submit this report. Try again." };
   let left = false;
   if (leave && value.kind !== "message") {

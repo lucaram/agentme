@@ -35,7 +35,7 @@ export default async function AccountStatusPage({ searchParams }: { searchParams
     <OpenFromHash />
     {restriction && <RestrictionExpiry until={restriction.expires_at} />}
     <header className="flex items-start justify-between gap-4">
-      {restriction ? <div className="space-y-1"><h1 className="text-lg font-semibold">Account decisions</h1><p className="text-xs text-muted">Review account restrictions, decisions and appeals.</p></div> : <SettingsHeader title="Account decisions" hint="Review account restrictions, decisions and appeals." />}
+      {restriction ? <div className="space-y-1"><h1 className="text-lg font-semibold">Account status</h1><p className="text-xs text-muted">Review account restrictions, decisions and appeals.</p></div> : <SettingsHeader title="Account status" hint="Review account restrictions, decisions and appeals." />}
       <form action={signOut} className="shrink-0"><button className="btn-ghost whitespace-nowrap">Log out</button></form>
     </header>
     <section className="flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5" aria-label="Account being reviewed" data-testid="account-decision-identity">

@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { z } from "zod";
+import { sessionRestriction } from "@/lib/moderation/session";
+import { OwnReport } from "@/lib/moderation/types";
+import { SafetyCards, safetySummary, type SafetyState } from "./SafetyCards";
 import { Fold } from "@/components/Fold";
 import { OpenFromHash } from "@/components/OpenFromHash";
 import { OrdersPaymentsCards } from "./orders/OrdersPaymentsCards";
@@ -28,9 +32,20 @@ export default async function SettingsPage() {
   // Passkeys approve orders your agent prepares (personal accounts).
   const passkeys = personal && !agent.guest ? (await passkeysOf(user.id)).length : 0;
   const addresses = personal && !agent.guest ? (await listAddresses(user.id)).length : 0;
+  // Safety: whether the account is restricted (as the Account status page says), and the reports you made.
+  const [restriction, ownReports] = await Promise.all([sessionRestriction(user.id), supabase.rpc("own_platform_reports", { p_offset: 0 })]);
+  const reportList = z.array(OwnReport).safeParse(ownReports.data).data ?? [];
+  const safety: SafetyState = {
+    restriction: !restriction ? null
+      : restriction.user_key !== user.id ? "Business access restricted"
+      : restriction.action === "owner_restricted" ? "Business identity unavailable"
+      : restriction.action === "ban" ? "Permanently banned" : "Temporarily restricted",
+    reports: reportList.slice(0, 25),
+    moreReports: reportList.length > 25,
+  };
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
-  const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: boolean }[] = [
+  const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
     ...(platformStaff ? [{ href: "/moderation", icon: "🛡️", title: "Platform moderation", summary: "Review reported messages, groups and communities" }] : []),
     {
@@ -56,7 +71,7 @@ export default async function SettingsPage() {
       : []),
     ...(personal && !agent.guest
       ? [{
-          href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link", fold: true,
+          href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link", fold: "orders" as const,
           summary: [
             passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"}` : "No passkey yet",
             addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"}` : "no address",
@@ -82,8 +97,8 @@ export default async function SettingsPage() {
       ].join(" · "),
       testId: "privacy-link",
     },
-    { href: "/reports", icon: "📨", title: "Your reports", summary: "Track reports you sent to AGENTME" },
-    { href: "/account-status", icon: "🛡️", title: "Account decisions", summary: "Your account restrictions and appeals" },
+    // Account status and the reports you made, together (rarely needed; both about AGENTME's safety).
+    { href: "/account-status", icon: "🛡️", title: "Safety", summary: safetySummary(safety), testId: "safety-settings", fold: "safety" as const },
   ];
 
   return (
@@ -93,10 +108,19 @@ export default async function SettingsPage() {
       <nav aria-label="Settings" className="space-y-2">
         {rows.map((r) => r.fold ? (
           // Like the sections of My Business: it opens here, with its cards inside.
-          <Fold key={r.href} id="orders-payments" icon={r.icon} title={r.title} summary={r.summary} testId={r.testId}>
+          <Fold key={r.href} id={r.fold === "orders" ? "orders-payments" : "safety"} icon={r.icon} title={r.title} summary={r.summary} testId={r.testId}>
             <div className="space-y-3 p-4 sm:p-5">
-              <p className="text-xs text-muted">How you approve orders your agent prepares, where they&apos;re delivered, and which businesses can send you offers.</p>
-              <OrdersPaymentsCards userId={user.id} />
+              {r.fold === "orders" ? (
+                <>
+                  <p className="text-xs text-muted">How you approve orders your agent prepares, where they&apos;re delivered, and which businesses can send you offers.</p>
+                  <OrdersPaymentsCards userId={user.id} />
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-muted">Your account&apos;s standing with AGENTME, and the reports you sent us.</p>
+                  <SafetyCards state={safety} />
+                </>
+              )}
             </div>
           </Fold>
         ) : (
