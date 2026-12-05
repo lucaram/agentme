@@ -18,14 +18,15 @@ export function CardSummary({ icon, title, value, share, accent, addLabel = "＋
   addLabel?: string;
 }) {
   return (
-    <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-5 py-4 transition-colors hover:bg-accent-soft group-open:rounded-b-none sm:px-6">
+    <summary className="flex cursor-pointer items-center gap-3 rounded-2xl px-5 py-4 transition-colors hover:bg-accent-soft [details[open]>&]:rounded-b-none sm:px-6">
       <span className="text-xl" aria-hidden>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className={`block text-sm font-semibold ${accent ?? ""}`}>{title}</span>
         {value !== undefined && <span className={`block truncate text-xs ${value ? "text-muted" : "text-accent"}`}>{value || addLabel}</span>}
       </span>
       {share && <span title={share === "👥" ? "Shared with contacts' agents when asked" : "Only your agent"}>{share}</span>}
-      <span className="text-muted transition group-open:rotate-90" aria-hidden>›</span>
+      {/* Its own card's state only (not a card around it): cards can sit inside a card. */}
+      <span className="text-muted transition [details[open]>summary>&]:rotate-90" aria-hidden>›</span>
     </summary>
   );
 }

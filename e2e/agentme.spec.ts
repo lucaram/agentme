@@ -534,8 +534,8 @@ test("what your agent knows: topics with quick picks, your own topic, a preview,
   await page.getByTestId("about-you-link").click();
   await expect(page.getByRole("heading", { name: "What your agent knows about you" })).toBeVisible();
 
-  await page.getByTestId("topic-lifestyle").click();
-  await expect(page.getByRole("heading", { name: "Lifestyle", exact: true })).toBeVisible();
+  await page.getByTestId("topic-lifestyle").locator("summary").first().click();
+  await expect(page.getByTestId("lifestyle-topics")).toBeVisible();
 
   // Hobbies start private; sharing is an explicit choice.
   const hobbies = page.getByTestId("topic-interests");
@@ -556,7 +556,6 @@ test("what your agent knows: topics with quick picks, your own topic, a preview,
   await budget.getByRole("button", { name: "Save" }).click();
   await expect(budget.getByRole("status")).toContainText("Saved");
 
-  await page.getByTestId("back-to-about").click();
 
   // A topic of your own.
   const own = page.getByTestId("add-own-topic");

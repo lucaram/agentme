@@ -3,7 +3,8 @@ import { TestMyAgent } from "./TestMyAgent";
 import { redirect } from "next/navigation";
 import { requireAgent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { TOPICS } from "@/lib/profile/topics";
+import { LIFESTYLE_TOPICS, TOPICS } from "@/lib/profile/topics";
+import { SettingsCard } from "@/components/SettingsCard";
 import { AwayCard, CustomTopics, TopicCard } from "./TopicCards";
 import { SavedTips } from "../SavedTips";
 import { Fold } from "@/components/Fold";
@@ -26,6 +27,12 @@ export default async function AboutYouPage() {
   const get = (category: string) => rows.find((r) => r.category === category && !r.label);
   const away = get("away");
   const custom = rows.filter((r) => r.category === "custom");
+  // What's in Lifestyle at a glance: what's filled in (and who sees it), and how many are left to add.
+  const filledLifestyle = LIFESTYLE_TOPICS.filter((t) => get(t.key)?.value);
+  const leftToAdd = LIFESTYLE_TOPICS.length - filledLifestyle.length;
+  const lifestyleSummary = filledLifestyle.length
+    ? [...filledLifestyle.map((t) => `${t.title} ${t.alwaysPrivate || get(t.key)!.disclosure !== "contacts" ? "🔒" : "👥"}`), ...(leftToAdd ? [`${leftToAdd} to add`] : [])].join(" · ")
+    : "";
 
 
   return (
@@ -47,9 +54,13 @@ export default async function AboutYouPage() {
       <section className="space-y-2" aria-label="Topics">
         <TopicCard topic={TOPICS.find((topic) => topic.key === "availability")!} initialValue={get("availability")?.value ?? ""} initialShare={get("availability")?.disclosure === "contacts"} />
         <AwayCard current={away ? { until: away.expires_at!.slice(0, 10), text: away.value } : null} currentShare={away?.disclosure === "contacts"} minDate={now.slice(0, 10)} />
-        <Link href="/settings/about/lifestyle" className="flex items-center gap-3 rounded-2xl border border-border bg-surface px-5 py-4 hover:bg-accent-soft sm:px-6" data-testid="topic-lifestyle">
-          <span className="text-xl" aria-hidden>🌿</span><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Lifestyle</span><span className="block text-xs text-accent">＋ Add</span></span><span className="text-muted" aria-hidden>›</span>
-        </Link>
+        {/* Lifestyle: a card with its five topics inside (as My Business groups its cards). */}
+        <SettingsCard id="lifestyle" icon="🌿" title="Lifestyle" testId="topic-lifestyle" value={lifestyleSummary}>
+          <p className="text-sm text-muted">Food, interests, location, budget and practical needs.</p>
+          <section className="space-y-2" aria-label="Lifestyle topics" data-testid="lifestyle-topics">
+            {LIFESTYLE_TOPICS.map((topic) => <TopicCard key={topic.key} topic={topic} initialValue={get(topic.key)?.value ?? ""} initialShare={get(topic.key)?.disclosure === "contacts"} />)}
+          </section>
+        </SettingsCard>
         <Fold id="saved-tips" name="topics" testId="topic-saved-tips" icon="💡" title="Saved tips" summary={<span className="text-accent">＋ Add</span>}>
           <div className="space-y-3 px-5 py-4 sm:px-6">
             <p className="text-sm text-muted">Recommendations for your agent, with sharing you control.</p>
