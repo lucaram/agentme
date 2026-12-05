@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Hours } from "@/lib/ordering/catalog";
-import { HoursEditor } from "@/components/business/HoursEditor";
+import { HoursEditor, WEEKDAYS_9_TO_5 } from "@/components/business/HoursEditor";
 import { readHoursAction } from "./actions";
 
 /**
@@ -18,7 +18,9 @@ export function OpeningHoursField({ initial, note: initialNote, written, suggest
   /** Those words, already read into days (null if they couldn't be read here). */
   suggested: Hours | null;
 }) {
-  const [hours, setHours] = useState<Hours>(initial ?? suggested ?? {});
+  // No hours at all yet (saved, or written in words): start from weekdays 9am–5pm, saved with the form.
+  const startsFromDefault = !initial && !suggested && !written.trim();
+  const [hours, setHours] = useState<Hours>(initial ?? suggested ?? (startsFromDefault ? WEEKDAYS_9_TO_5 : {}));
   const [note, setNote] = useState(initialNote);
   const [reading, setReading] = useState(!initial && !suggested && Boolean(written.trim()));
   const [read, setRead] = useState<"read" | "unread" | null>(!initial && suggested ? "read" : null);
@@ -41,6 +43,7 @@ export function OpeningHoursField({ initial, note: initialNote, written, suggest
       <p className="label">Opening hours</p>
       {reading && <p className="hint" role="status">Reading your opening hours…</p>}
       {read === "read" && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="hours-read">We&apos;ve set these from “{written}”. Check them, then Save.</p>}
+      {startsFromDefault && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="hours-default">To start, we&apos;ve filled in weekdays 9am–5pm. Change them if needed, then Save.</p>}
       {read === "unread" && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status">You wrote “{written}”. Please set your hours day by day below.</p>}
       <HoursEditor hours={hours} onChange={setHours} testId="opening-day" disabled={reading} presets />
       <label className="block text-sm">

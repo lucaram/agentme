@@ -7,10 +7,13 @@ export const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", we
 
 const every = (windows: [string, string][]): Hours => Object.fromEntries(DAYS.map((d) => [d, windows]));
 
+/** Monday to Friday, 9am to 5pm: the starting point when a business has no hours yet. */
+export const WEEKDAYS_9_TO_5: Hours = Object.fromEntries(DAYS.map((d) => [d, d === "sat" || d === "sun" ? [] : [["09:00", "17:00"]]]));
+
 /** Quick fills for the whole week: they set the days below, for the owner to adjust before saving. */
 const PRESETS: { label: string; fill: (hours: Hours) => Hours | null }[] = [
+  { label: "Weekdays 9am–5pm", fill: () => WEEKDAYS_9_TO_5 },
   { label: "Open 24/7", fill: () => every([ALL_DAY]) },
-  { label: "Weekdays 9–5", fill: () => Object.fromEntries(DAYS.map((d) => [d, d === "sat" || d === "sun" ? [] : [["09:00", "17:00"]]])) },
   // The first open day's hours, on every day (null when no day is open yet).
   { label: "Same every day", fill: (hours) => { const first = DAYS.map((d) => hours[d] ?? []).find((w) => w.length); return first ? every(first) : null; } },
   { label: "Clear all", fill: () => ({}) },
