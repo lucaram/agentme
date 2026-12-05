@@ -9,7 +9,7 @@ import {
 } from "@/lib/business/offerings-shared";
 import { deleteItemAction, hideItemAction, saveItemAction, setSoldOutAction } from "./actions";
 import { setOrderableAction } from "./ordering-actions";
-import { orderableReason } from "@/lib/ordering/catalog";
+import { ORDER_REASON_WHY, orderableReason } from "@/lib/ordering/catalog";
 
 const NO_CATEGORY = "Other";
 type Draft = {
@@ -25,6 +25,11 @@ const draftOf = (i: Item): Draft => ({
   duration: i.duration_minutes ? String(i.duration_minutes) : "", needs_booking: i.needs_booking,
   options: i.options.filter((o) => !o.hidden || i.hidden).map((o) => ({ id: o.id, label: o.label ?? "", price: o.price === null ? "" : String(o.price) })),
 });
+
+/** "Can't be ordered: no fixed price", with why on hover. */
+function CantOrder({ reason }: { reason: string }) {
+  return <span className="block text-[11px] text-amber-700 dark:text-amber-400" title={ORDER_REASON_WHY[reason]} data-testid="cant-order">Can&apos;t be ordered: {reason}</span>;
+}
 
 function Tag({ tag }: { tag: string }) {
   return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px]">{TAG_ICON[tag] ? `${TAG_ICON[tag]} ` : ""}{tag}</span>;
@@ -208,7 +213,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
                       <span className="min-w-0 flex-1">
                         <span className="font-medium">{i.item}</span>
                         <span className="text-sm text-muted"> · {i.options.filter((o) => !o.hidden || i.hidden).map((o) => `${o.label ? `${o.label} ` : ""}${priceText(o.price, i.price_type, i.currency)}`).join(" · ")}</span>
-                        {orderableReason(i) && <span className="block text-[11px] text-amber-700 dark:text-amber-400">{orderableReason(i)}</span>}
+                        {orderableReason(i) && <CantOrder reason={orderableReason(i)!} />}
                       </span>
                     </label>
                   ) : (
@@ -228,7 +233,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
                         {i.hidden ? "Hidden from your agent · " : ""}
                         {changed ? `Changed by you · the document says ${formatPrice(changed.found_price!, i.currency)}` : i.added ? "Added by you" : i.corrected ? "Changed by you" : i.source_label ?? ""}
                       </span>
-                      {blocked(i) && !i.hidden && <span className="block text-[11px] text-amber-700 dark:text-amber-400" data-testid="cant-order">Can&apos;t be ordered · {blocked(i)}</span>}
+                      {blocked(i) && !i.hidden && <CantOrder reason={blocked(i)!} />}
                       {choosable && !isOn(i) && !orderableReason(i) && <span className="block text-[11px] text-muted" data-testid="off-menu">Not on your order menu</span>}
                       {orders && soldOutNow(i) && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid="sold-out">Sold out today · back on sale tomorrow</span>}
                     </span>

@@ -92,13 +92,20 @@ export const fromMinor = (amount: number, currency: string) => amount / 10 ** ex
  * "price on request" can't be put in a basket), and not hidden.
  */
 export function orderableReason(item: Item): string | null {
-  if (item.hidden) return "Hidden items can't be ordered.";
-  if (item.price_type !== "fixed") return "Only items with a fixed price can be ordered.";
+  if (item.hidden) return "hidden";
+  if (item.price_type !== "fixed") return "no fixed price";
   const shown = item.options.filter((o) => !o.hidden);
-  if (!shown.length) return "Hidden items can't be ordered.";
-  if (shown.some((o) => o.price === null || o.price <= 0)) return "Give every option a price first.";
+  if (!shown.length) return "hidden";
+  if (shown.some((o) => o.price === null || o.price <= 0)) return "an option has no price";
   return null;
 }
+
+/** Why each reason stops an order, in one line (shown on hover). */
+export const ORDER_REASON_WHY: Record<string, string> = {
+  hidden: "Hidden items aren't offered to customers.",
+  "no fixed price": "Customers pay when they order, so the price must be exact.",
+  "an option has no price": "Every size or option needs a price.",
+};
 
 export const productId = (groupId: string) => `gid://agentme/Product/${groupId}`;
 export const variantId = (rowId: string) => `gid://agentme/ProductVariant/${rowId}`;
