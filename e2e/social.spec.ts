@@ -106,7 +106,7 @@ test("communities: create, join by accepting the rules, Announcements vs General
   const eve = await as(browser, "eve");
   await eve.page.goto("/communities");
   // The header search on the Communities tab finds public communities to join.
-  await eve.page.getByRole("combobox", { name: "Search communities" }).fill(name);
+  await eve.page.getByRole("combobox", { name: "Search chats, people, groups and communities" }).fill(name);
   await expect(eve.page.getByRole("option", { name: new RegExp(name) })).toContainText("Public · 1 member");
   await eve.page.getByRole("option", { name: new RegExp(name) }).click();
   await expect(eve.page).toHaveURL(/\/communities\/[0-9a-f-]+$/);

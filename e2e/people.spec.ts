@@ -139,7 +139,7 @@ test("connecting contacts shows a list to tick: add who you want, invite the res
 
 test("search in Chats finds your groups and contacts and opens them", async ({ browser }) => {
   const luca = await as(browser, "luca");
-  const search = luca.page.getByRole("combobox", { name: "Search chats, contacts and businesses" });
+  const search = luca.page.getByRole("combobox", { name: "Search chats, people, groups and communities" });
 
   await search.fill("which option");
   await luca.page.getByRole("option").filter({ hasText: "Which option do you prefer?" }).first().click();
@@ -173,14 +173,18 @@ test("the tab bar is simple: requests live in My Agent, Find people in Contacts,
   await luca.close();
 });
 
-test("the header search follows the tab: contacts on Contacts, your groups on Groups", async ({ browser }) => {
+test("the header search is the same on every tab; the tab's own results come first", async ({ browser }) => {
   const luca = await as(browser, "luca");
   await luca.page.goto("/contacts");
-  const contacts = luca.page.getByRole("combobox", { name: "Search your contacts and businesses" });
+  const contacts = luca.page.getByRole("combobox", { name: "Search chats, people, groups and communities" });
   await contacts.fill("@pau");
   await expect(luca.page.getByRole("option").first()).toContainText("@paul");
   await luca.page.goto("/groups");
-  const groups = luca.page.getByRole("combobox", { name: "Search your groups" });
+  const groups = luca.page.getByRole("combobox", { name: "Search chats, people, groups and communities" });
+  // Groups first, but contacts are found here too; the last row looks further in Discover.
+  await groups.fill("pau");
+  await expect(luca.page.getByRole("option").filter({ hasText: "@paul" }).first()).toBeVisible();
+  await expect(luca.page.getByRole("option").last()).toHaveText(/Find “pau” on AGENTME/);
   await groups.fill("which option");
   await luca.page.getByRole("option").first().click();
   await expect(luca.page.getByRole("heading", { level: 1, name: /Which option do you prefer/ })).toBeVisible();
@@ -226,7 +230,7 @@ test("ask around: a saved tip answers by itself, a friend answers personally, th
 
 test("the header search finds businesses too: tap one to open its page", async ({ browser }) => {
   const eve = await as(browser, "eve");
-  const search = eve.page.getByRole("combobox", { name: "Search chats, contacts and businesses" });
+  const search = eve.page.getByRole("combobox", { name: "Search chats, people, groups and communities" });
   await search.fill("tratt");
   const business = eve.page.getByRole("option", { name: /Trattoria Sole/ });
   await expect(business).toContainText("Page ›");
