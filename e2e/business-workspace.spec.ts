@@ -57,7 +57,7 @@ test("business workspace preserves agent information, custom actions, documents 
 
     const information = await open(shop, "fold-own-words");
     // Opening hours, day by day: Tuesday 12:00–21:00, with a note.
-    await information.getByTestId("opening-day").filter({ hasText: "Tuesday" }).getByRole("button", { name: "Closed · add hours" }).click();
+    await information.getByTestId("opening-day").filter({ hasText: "Tuesday" }).getByRole("button", { name: "＋ Add hours" }).click();
     await information.getByLabel("Anything else about your hours").fill("Closed bank holidays.");
     await information.getByLabel("Business address").fill("12 Public Street, Camden");
     await information.getByRole("button", { name: "Save", exact: true }).click();

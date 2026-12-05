@@ -11,6 +11,12 @@ describe("opening hours", () => {
     expect(formatHours(every as never, "Kitchen closes at 21:30.")).toBe("Every day 11:00–22:00. Kitchen closes at 21:30.");
     expect(formatHours({ fri: [["18:00", "23:00"]], sat: [["18:00", "23:00"]] })).toBe("Fri, Sat 18:00–23:00. Closed Monday, Tuesday, Wednesday, Thursday and Sunday.");
     expect(formatHours({}, "By appointment")).toBe("By appointment");
+    // Open 24/7 (the quick fill), and a run of all-day days.
+    const allDay = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, [["00:00", "23:59"]]]));
+    expect(formatHours(allDay as never)).toBe("Open 24 hours, every day.");
+    expect(formatHours({ mon: [["00:00", "23:59"]], tue: [["00:00", "23:59"]], wed: [["00:00", "23:59"]], thu: [["00:00", "23:59"]], fri: [["00:00", "23:59"]], sat: [["10:00", "14:00"]] })).toBe("Mon–Fri open 24 hours, Sat 10:00–14:00. Closed Sunday.");
+    expect(readHoursText("Open 24/7")).toEqual(allDay);
+    expect(readHoursText("24 hours a day, 7 days a week")).toEqual(allDay);
     expect(hasHours({})).toBe(false);
   });
 

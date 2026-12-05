@@ -9,7 +9,10 @@ import { DAYS, HoursSchema, type Day, type Hours } from "@/lib/ordering/catalog"
 
 const SHORT: Record<Day, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 const LONG: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
-const windowsText = (w: [string, string][]) => w.map(([a, b]) => `${a}–${b}`).join(" and ");
+/** Open all day: midnight to 23:59 (the latest a window can end). */
+export const ALL_DAY: [string, string] = ["00:00", "23:59"];
+const allDay = (w: [string, string][]) => w.length === 1 && w[0][0] === ALL_DAY[0] && w[0][1] === ALL_DAY[1];
+const windowsText = (w: [string, string][]) => (allDay(w) ? "open 24 hours" : w.map(([a, b]) => `${a}–${b}`).join(" and "));
 
 /** "Tue–Sun 12:00–15:00 and 18:00–23:00. Closed Monday." (days with the same hours grouped; the week runs Monday to Sunday). */
 export function formatHours(hours: Hours, note = ""): string {
@@ -24,7 +27,9 @@ export function formatHours(hours: Hours, note = ""): string {
   const open = runs.filter((r) => r.windows.length);
   const closed = DAYS.filter((d) => !hours[d]?.length);
   if (!open.length) return note.trim();
-  const openText = open.length === 1 && open[0].from === "mon" && open[0].to === "sun" ? `Every day ${windowsText(open[0].windows)}` : open.map((r) => `${span(r)} ${windowsText(r.windows)}`).join(", ");
+  const everyDay = open.length === 1 && open[0].from === "mon" && open[0].to === "sun";
+  const openText = everyDay && allDay(open[0].windows) ? "Open 24 hours, every day"
+    : everyDay ? `Every day ${windowsText(open[0].windows)}` : open.map((r) => `${span(r)} ${windowsText(r.windows)}`).join(", ");
   const closedText = closed.length ? ` Closed ${closed.map((d) => LONG[d]).join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "";
   return `${openText}.${closedText}${note.trim() ? ` ${note.trim()}` : ""}`;
 }
@@ -73,6 +78,8 @@ function daysIn(text: string): Day[] {
  * Sat 10-2"). Null when it can't be read with confidence (the model reads it then).
  */
 export function readHoursText(text: string): Hours | null {
+  // "Open 24/7", "24 hours a day, 7 days a week": every day, all day.
+  if (/^\s*(open\s+)?(24\s*\/\s*7|24 hours(,| a day,?)? (7 days a week|every day|daily))\.?\s*$/i.test(text)) return Object.fromEntries(DAYS.map((d) => [d, [ALL_DAY]]));
   const clean = text.toLowerCase().replace(/[–—]/g, "-").replace(/\bto\b|\buntil\b|\btill\b/g, "-").replace(/\bnoon\b/g, "12pm").replace(/\bmidnight\b/g, "24:00");
   // One part per sentence, or per comma that starts a new set of days.
   const parts = clean.split(/\.(?!\d)|[;\n]|,(?=\s*(?:mon|tue|wed|thu|fri|sat|sun|weekday|weekend|daily|every|closed))/).map((p) => p.trim()).filter(Boolean);
