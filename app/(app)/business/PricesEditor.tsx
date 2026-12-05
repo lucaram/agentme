@@ -97,6 +97,8 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const onMenu = choosable ? canBeOrdered.filter((i) => isOn(i)).length : canBeOrdered.length;
   const leftOut = canBeOrdered.length - onMenu;
   const cantOrder = inTab.length - canBeOrdered.length;
+  // Why, most common first: "(no fixed price)", or "(no fixed price, hidden)".
+  const whyNot = [...inTab.reduce((m, i) => { const r = orderableReason(i); return r ? m.set(r, (m.get(r) ?? 0) + 1) : m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]).map(([r]) => r).join(", ");
   const things = tab === "product" ? "products" : "services";
   const toChoose = (list: Item[]) => list.filter((i) => !isOn(i) && !orderableReason(i)).map((i) => i.group_id);
   const toClear = (list: Item[]) => list.filter((i) => isOn(i)).map((i) => i.group_id);
@@ -199,7 +201,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted" data-testid="order-counts">
             <span><b className="text-foreground">{onMenu}</b> can be ordered</span>
             {choosable && leftOut > 0 && <>·<StripFilter on={show === "left"} onClick={() => setShow(show === "left" ? null : "left")} testId="show-left-out">{leftOut} left out</StripFilter></>}
-            {cantOrder > 0 && <>·<StripFilter on={show === "blocked"} onClick={() => setShow(show === "blocked" ? null : "blocked")} testId="show-cant-order">{cantOrder} can&apos;t be ordered</StripFilter></>}
+            {cantOrder > 0 && <>·<StripFilter on={show === "blocked"} onClick={() => setShow(show === "blocked" ? null : "blocked")} testId="show-cant-order">{cantOrder} can&apos;t be ordered ({whyNot})</StripFilter></>}
           </p>
         </div>
       )}
