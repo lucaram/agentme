@@ -33,6 +33,14 @@ function CantOrder({ reason }: { reason: string }) {
   return <span className="block text-[11px] text-amber-700 dark:text-amber-400" title={ORDER_REASON_WHY[reason]} data-testid="cant-order">Can&apos;t be ordered: {reason}</span>;
 }
 
+/** A number in the order strip that shows just those items (tap again for all). */
+function StripFilter({ on, onClick, testId, children }: { on: boolean; onClick: () => void; testId: string; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} data-testid={testId}
+      className={`rounded-full border px-2 py-0.5 ${on ? "border-accent bg-accent-soft font-medium text-foreground" : "border-border hover:bg-accent-soft"}`}>{children}</button>
+  );
+}
+
 function Tag({ tag }: { tag: string }) {
   return <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px]">{TAG_ICON[tag] ? `${TAG_ICON[tag]} ` : ""}{tag}</span>;
 }
@@ -50,9 +58,10 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const counts = { product: items.filter((i) => i.kind === "product").length, service: items.filter((i) => i.kind === "service").length };
   const [tab, setTab] = useState<Kind>(counts.product || !counts.service ? "product" : "service");
   const [query, setQuery] = useState("");
-  const [onlyBlocked, setOnlyBlocked] = useState(false);
+  const [show, setShow] = useState<"left" | "blocked" | null>(null);
   const orders = Boolean(ordering?.enabled);
-  const blocked = (i: Item) => (orders ? orderableReason(i) : null);
+  // Why an item can't be ordered: shown whenever the order strip is (taking orders, or choosing items).
+  const blocked = (i: Item) => (orders || ordering?.menu === "some" ? orderableReason(i) : null);
   // The time when this list was opened: "sold out today" lasts until tomorrow, so it is enough.
   const [openedAt] = useState(() => Date.now());
   const soldOutNow = (i: Item) => Boolean(i.sold_out_until && Date.parse(i.sold_out_until) > openedAt);
@@ -61,16 +70,18 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const [error, setError] = useState<string | null>(null);
   const currency = items[0]?.currency ?? "GBP";
 
+  // A tick shows straight away, until the saved list changes (it then agrees) or the save fails.
+  const [ticked, setTicked] = useState<Record<string, { on: boolean; was: boolean }>>({});
+  const isOn = (i: Item) => { const t = ticked[i.group_id]; return t && t.was === i.orderable ? t.on : i.orderable; };
   const inTab = items.filter((i) => i.kind === tab);
   const categories = [...new Set(inTab.map((i) => i.category ?? NO_CATEGORY))];
   const q = query.trim().toLowerCase();
-  const blockedCount = inTab.filter((i) => blocked(i)).length;
-  const shown = inTab.filter((i) => (!onlyBlocked || blocked(i)) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
+  const shown = inTab.filter((i) => (show !== "blocked" || orderableReason(i)) && (show !== "left" || (!isOn(i) && !orderableReason(i))) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
   const sections = categories.map((c) => [c, shown.filter((i) => (i.category ?? NO_CATEGORY) === c)] as const).filter(([, list]) => list.length);
   // A long list scrolls in its own box, so the page stays short.
   const long = inTab.length > LONG_LIST;
   const listBox = useRef<HTMLDivElement>(null);
-  useEffect(() => { listBox.current?.scrollTo({ top: 0 }); }, [tab, category, query, onlyBlocked]);
+  useEffect(() => { listBox.current?.scrollTo({ top: 0 }); }, [tab, category, query, show]);
   // "Only the items I choose" (Orders): each item says whether it's on the order menu, and a
   // selection mode ticks items on and off. Orders links here (#choose-orderable) to open it.
   const choosable = ordering?.menu === "some";
@@ -81,14 +92,15 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
     window.addEventListener("hashchange", check);
     return () => window.removeEventListener("hashchange", check);
   }, []);
-  // A tick shows straight away, until the saved list changes (it then agrees) or the save fails.
-  const [ticked, setTicked] = useState<Record<string, { on: boolean; was: boolean }>>({});
-  const isOn = (i: Item) => { const t = ticked[i.group_id]; return t && t.was === i.orderable ? t.on : i.orderable; };
-  const canBeOrdered = items.filter((i) => !orderableReason(i));
-  const chosenCount = canBeOrdered.filter((i) => isOn(i)).length;
+  // The order strip, for the tab you're on: three numbers that add up to it.
+  const canBeOrdered = inTab.filter((i) => !orderableReason(i));
+  const onMenu = choosable ? canBeOrdered.filter((i) => isOn(i)).length : canBeOrdered.length;
+  const leftOut = canBeOrdered.length - onMenu;
+  const cantOrder = inTab.length - canBeOrdered.length;
+  const things = tab === "product" ? "products" : "services";
   const toChoose = (list: Item[]) => list.filter((i) => !isOn(i) && !orderableReason(i)).map((i) => i.group_id);
   const toClear = (list: Item[]) => list.filter((i) => isOn(i)).map((i) => i.group_id);
-  const filtered = Boolean(category || q || onlyBlocked);
+  const filtered = Boolean(category || q || show);
   const setOrderable = (ids: string[], on: boolean, ok: string) => {
     if (!ids.length) return;
     setTicked((t) => ({ ...t, ...Object.fromEntries(ids.map((id) => [id, { on, was: items.find((i) => i.group_id === id)?.orderable ?? false }])) }));
@@ -138,22 +150,16 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
 
       <div className="flex flex-wrap items-center gap-2">
         {addButton("top")}
-        {inTab.length > 6 && <input className="input w-auto min-w-0 flex-1 py-1 text-sm" placeholder={`Search ${tab === "product" ? "products" : "services"}`} aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />}
-        {(blockedCount > 0 || onlyBlocked) && (
-          <button type="button" aria-pressed={onlyBlocked} onClick={() => setOnlyBlocked((v) => !v)} data-testid="filter-blocked"
-            className={`shrink-0 rounded-full border px-3 py-1 text-xs ${onlyBlocked ? "border-amber-500/40 bg-amber-500/10 font-medium" : "border-border text-muted hover:bg-accent-soft"}`}>
-            Can&apos;t be ordered · {blockedCount}
-          </button>
+        {inTab.length > 6 && <input className="input w-auto min-w-40 flex-1 py-1.5 text-sm" placeholder={`Search ${things}`} aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />}
+        {/* Many categories: one dropdown (chips would run off the edge). A few: chips, below. */}
+        {categories.length > CHIP_CATEGORIES && (
+          <select className="input w-auto max-w-full py-1.5 text-sm" aria-label="Category" data-testid="category-select"
+            value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c} value={c}>{c} ({inTab.filter((i) => (i.category ?? NO_CATEGORY) === c).length})</option>)}
+          </select>
         )}
       </div>
-      {/* Many categories: one dropdown (chips would run off the edge). A few: chips. */}
-      {categories.length > CHIP_CATEGORIES && (
-        <select className="input w-auto max-w-full py-1.5 text-sm" aria-label="Category" data-testid="category-select"
-          value={category ?? ""} onChange={(e) => setCategory(e.target.value || null)}>
-          <option value="">All categories ({inTab.length})</option>
-          {categories.map((c) => <option key={c} value={c}>{c} ({inTab.filter((i) => (i.category ?? NO_CATEGORY) === c).length})</option>)}
-        </select>
-      )}
       {categories.length > 1 && categories.length <= CHIP_CATEGORIES && (
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto" aria-label="Categories">
           {[null, ...categories].map((c) => (
@@ -171,25 +177,30 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
         </p>
       )}
 
-      {choosable && items.length > 0 && (
-        <div id="choose-orderable" className={`flex scroll-mt-40 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border px-3 py-2 text-sm ${choosing ? "border-accent/60 bg-accent-soft" : "border-border"}`} data-testid="choose-orderable">
-          {choosing ? (
-            <>
-              <span className="font-medium">Tick what customers can order</span>
-              <span className="text-xs text-muted">{chosenCount} of {canBeOrdered.length} chosen</span>
-              <button type="button" className="text-xs font-medium text-accent hover:underline disabled:opacity-40" disabled={pending || !toChoose(shown).length}
-                onClick={() => setOrderable(toChoose(shown), true, `Added ${toChoose(shown).length} to your order menu.`)}>Choose all{filtered ? " shown" : ""}</button>
-              <button type="button" className="text-xs text-muted hover:underline disabled:opacity-40" disabled={pending || !toClear(shown).length}
-                onClick={() => setOrderable(toClear(shown), false, "Cleared.")}>Clear all{filtered ? " shown" : ""}</button>
-              <button type="button" className="btn-primary ml-auto px-4 py-1 text-xs" data-testid="done-choosing"
-                onClick={() => { setChoosing(false); if (window.location.hash === "#choose-orderable") window.history.replaceState(null, "", window.location.pathname + window.location.search); }}>Done</button>
-            </>
-          ) : (
-            <>
-              <span>🛒 Customers can order <b>{chosenCount} of {canBeOrdered.length}</b> {canBeOrdered.length === 1 ? "item" : "items"}</span>
-              <button type="button" className="ml-auto text-xs font-medium text-accent hover:underline" onClick={() => setChoosing(true)} data-testid="start-choosing">Choose what customers can order</button>
-            </>
-          )}
+      {(orders || choosable) && inTab.length > 0 && (
+        <div id="choose-orderable" className={`scroll-mt-40 space-y-1.5 rounded-xl border px-3 py-2.5 text-sm ${choosing ? "border-accent/60 bg-accent-soft" : "border-border"}`} data-testid="order-strip">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">🛒 {choosing ? "Tick what customers can order" : "Order menu"}</span>
+            {choosable && !choosing && (
+              <button type="button" className="btn-ghost ml-auto border border-accent/50 px-3 py-1 text-xs font-medium text-accent" onClick={() => setChoosing(true)} data-testid="start-choosing">Choose items</button>
+            )}
+            {choosing && (
+              <>
+                <button type="button" className="ml-auto text-xs font-medium text-accent hover:underline disabled:opacity-40" disabled={!toChoose(shown).length}
+                  onClick={() => setOrderable(toChoose(shown), true, `Added ${toChoose(shown).length} to your order menu.`)}>Choose all{filtered ? " shown" : ""}</button>
+                <button type="button" className="text-xs text-muted hover:underline disabled:opacity-40" disabled={!toClear(shown).length}
+                  onClick={() => setOrderable(toClear(shown), false, "Cleared.")}>Clear all{filtered ? " shown" : ""}</button>
+                <button type="button" className="btn-primary px-4 py-1 text-xs" data-testid="done-choosing"
+                  onClick={() => { setChoosing(false); if (window.location.hash === "#choose-orderable") window.history.replaceState(null, "", window.location.pathname + window.location.search); }}>Done</button>
+              </>
+            )}
+          </div>
+          {/* Three numbers that add up to the tab's total; the last two show just those items. */}
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted" data-testid="order-counts">
+            <span><b className="text-foreground">{onMenu}</b> can be ordered</span>
+            {choosable && leftOut > 0 && <>·<StripFilter on={show === "left"} onClick={() => setShow(show === "left" ? null : "left")} testId="show-left-out">{leftOut} left out</StripFilter></>}
+            {cantOrder > 0 && <>·<StripFilter on={show === "blocked"} onClick={() => setShow(show === "blocked" ? null : "blocked")} testId="show-cant-order">{cantOrder} can&apos;t be ordered</StripFilter></>}
+          </p>
         </div>
       )}
 
