@@ -12,7 +12,7 @@ import { AnswerEvidenceForm } from "@/components/moderation/EvidenceFollowup";
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAgent(); const { id } = await params; if (!z.uuid().safeParse(id).success) notFound();
   const { data } = await (await createClient()).rpc("own_platform_reports", { p_report: id }); const item = z.array(OwnReport).safeParse(data).data?.[0]; if (!item) notFound();
-  return <div className="space-y-4"><RealtimeRefresh channel={`report-${id}`} tables={["platform_notifications", "platform_evidence_requests"]} /><Link href="/reports" className="text-sm text-accent">‹ Your reports</Link>
+  return <div className="space-y-4"><RealtimeRefresh channel={`report-${id}`} tables={["platform_notifications", "platform_evidence_requests"]} /><Link href="/reports" className="text-sm text-accent">‹ Reports you made</Link>
     <h1 className="text-xl font-semibold">Report about {item.title}</h1><p className="text-sm font-medium text-accent" data-testid="report-status">{statusLabel(item.status, item.outcome)}</p><p className="text-xs text-muted">Reference {id.slice(0, 8).toUpperCase()} · Submitted <LocalTime iso={item.created_at} full /></p>
     <p className="card whitespace-pre-wrap break-words text-sm">{item.reason}</p>
     {(item.description || item.rules) && <section className="card space-y-2 text-sm"><h2 className="font-medium">Space information when reported</h2>{item.description && <p className="whitespace-pre-wrap">{item.description}</p>}{item.rules && <p className="whitespace-pre-wrap">{item.rules}</p>}</section>}

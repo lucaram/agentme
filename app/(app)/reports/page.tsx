@@ -28,7 +28,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <RealtimeRefresh channel="my-platform-reports" tables={["platform_notifications"]} />
-      <h1 className="text-xl font-semibold">Your reports</h1>
+      <h1 className="text-xl font-semibold">Reports you made</h1>
       <p className="text-sm text-muted">Private reports sent to AGENTME about groups and communities.</p>
       {error ? (
         <p role="alert">Couldn&apos;t load your reports. Try again.</p>
@@ -44,7 +44,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           ))}
         </ul>
       ) : (
-        <p className="card text-sm text-muted">You haven&apos;t submitted any reports.</p>
+        <p className="card text-sm text-muted">You haven&apos;t reported anything.</p>
       )}
       {!error && more && count < MAX && <LoadMore href={`/reports?n=${count + PAGE_SIZE}`} left={olderOnServer ? undefined : rows.length - count} />}
     </div>

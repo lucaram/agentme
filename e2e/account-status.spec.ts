@@ -10,8 +10,8 @@ async function login(page: Page, email: string, password: string) {
 test("account decisions identify personal and business accounts and return active users to Settings", async ({ browser }) => {
   const f = await businessStaffFixture(); const context = await browser.newContext();
   try {
-    const page = await context.newPage(); await login(page, f.luca.email, f.password); await page.goto("/settings"); await page.getByRole("link", { name: /Account decisions/ }).click();
-    await expect(page.getByRole("heading", { name: "Account decisions", exact: true })).toBeVisible(); await expect(page.getByTestId("account-decision-identity")).toContainText(`@${f.luca.agent.handle}`); await expect(page.getByTestId("account-decision-identity")).toContainText("Personal");
+    const page = await context.newPage(); await login(page, f.luca.email, f.password); await page.goto("/settings"); await page.getByTestId("safety-settings").locator("summary").first().click(); await page.getByTestId("safety-account-status").locator("summary").first().click(); await page.getByTestId("safety-account-status-link").click();
+    await expect(page.getByRole("heading", { name: "Account status", exact: true })).toBeVisible(); await expect(page.getByTestId("account-decision-identity")).toContainText(`@${f.luca.agent.handle}`); await expect(page.getByTestId("account-decision-identity")).toContainText("Personal");
     await expect(page.getByRole("heading", { name: "Your account is active", exact: true })).toBeVisible(); await expect(page.getByText("No active restrictions.", { exact: true })).toBeVisible(); await expect(page.getByText("No account decisions to display.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Return to AGENTME", exact: true })).toHaveCount(0); await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "test-results/account-decisions-personal-mobile.png", fullPage: true });
