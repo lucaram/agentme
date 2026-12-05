@@ -10,7 +10,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "
 const colours = { automatic: "#34d399", team: "#60a5fa", pending: "#fbbf24", unanswered: "#fb7185", closed: "#94a3b8", redirected: "#c084fc" };
 const outcomes = [["automatic", "Agent answered"], ["team", "Team answered"], ["pending", "Awaiting team"], ["unanswered", "Missed questions"], ["closed", "Closed questions"], ["redirected", "Redirected"]] as const;
 
-export function CustomerDashboard({ data, approvedAnswers, orders = null, team = null }: { data: DashboardData | null; approvedAnswers: number; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null; /** People & teams: its filters and figures, and its one-line summary. */ team?: { summary: string; content: React.ReactNode } | null }) {
+export function CustomerDashboard({ data, approvedAnswers, orders = null, deliveryPromise = null, team = null }: { data: DashboardData | null; approvedAnswers: number; /** The delivery time customers are told (null: no delivery). */ deliveryPromise?: number | null; /** Orders through the agent, for the same period (null: never had one). */ orders?: OrderStats | null; /** People & teams: its filters and figures, and its one-line summary. */ team?: { summary: string; content: React.ReactNode } | null }) {
   if (!data) return <div className="space-y-4 p-5 sm:p-6">{team?.content}<p role="alert" className="text-sm text-muted">Customer analytics could not be loaded. Please refresh to try again.</p></div>;
   const t = data.totals;
   const comparable = data.history_since && Date.parse(data.history_since) <= Date.parse(data.start) - data.days * 86400000;
@@ -72,7 +72,7 @@ export function CustomerDashboard({ data, approvedAnswers, orders = null, team =
     {orders && (
       <SubFold icon="🛒" title="Orders" id="dashboard-orders" testId="dashboard-orders"
         summary={`${orders.received} ${orders.received === 1 ? "order" : "orders"} · ${new Intl.NumberFormat("en-GB", { style: "currency", currency: orders.currency }).format(orders.takings / 100)} takings${orders.open.toAccept ? ` · ⏳ ${orders.open.toAccept} to accept` : ""}`}>
-        <OrdersDashboard stats={orders} days={data.days} />
+        <OrdersDashboard stats={orders} days={data.days} deliveryPromise={deliveryPromise} />
       </SubFold>
     )}
     <SubFold icon="👆" title="Customer action clicks" id="dashboard-clicks" testId="dashboard-clicks"
