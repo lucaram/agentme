@@ -12,7 +12,7 @@ import { resolveConflictAction } from "./readiness-actions";
 export function AgentReadiness({ conflicts }: { conflicts: Conflict[] }) {
   return (
     <div className="space-y-3 border-b border-border px-4 py-3 sm:px-5" data-testid="agent-readiness">
-      <p className="text-sm text-muted">Your agent answers customers using the data available in these sections: your description, website, prices, orders and approved answers.</p>
+      <p className="text-sm text-muted">Your agent answers customers using the data available in these sections.</p>
       {conflicts.map((c) => <ConflictCard key={c.key} conflict={c} />)}
     </div>
   );
