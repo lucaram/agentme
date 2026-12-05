@@ -82,13 +82,6 @@ export default async function SettingsPage() {
       ].join(" · "),
       testId: "privacy-link",
     },
-    {
-      href: "/history",
-      icon: "📜",
-      title: "Activity",
-      summary: "Everything your agent did: plans, what it asked and what it shared",
-      testId: "activity-link",
-    },
     { href: "/reports", icon: "📨", title: "Your reports", summary: "Track reports you sent to AGENTME" },
     { href: "/account-status", icon: "🛡️", title: "Account decisions", summary: "Your account restrictions and appeals" },
   ];
