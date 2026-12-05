@@ -85,11 +85,11 @@ test("sections start collapsed across the app; updates stay unread until opened"
     await expect(shop.getByRole("dialog", { name: "Test your agent", exact: true })).toBeVisible();
     await shop.getByRole("button", { name: "Close agent preview", exact: true }).click();
     await shop.goto("/business#website-documents");
-    // A link to a tab opens its section and chooses the tab.
+    // A link to a card opens its section and the card (and only those).
     await expect(shop.getByTestId("fold-knows")).toHaveAttribute("open", "");
     await expect(shop.getByTestId("fold-documents")).toBeVisible();
-    await expect(shop.getByTestId("fold-documents-tab")).toHaveAttribute("aria-selected", "true");
-    await expect(shop.locator("details[open]")).toHaveCount(1);
+    await expect(shop.getByTestId("fold-documents")).toHaveAttribute("open", "");
+    await expect(shop.locator("details[open]")).toHaveCount(2);
   } finally {
     for (const session of sessions) await session.close();
     if (communityId) await f.db.from("communities").delete().eq("id", communityId);

@@ -12,7 +12,8 @@ import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
 import { Fold } from "@/components/Fold";
-import { Tabs } from "@/components/Tabs";
+import { SubFold } from "@/components/SubFold";
+import { KeepOpenedInView } from "@/components/KeepOpenedInView";
 import { SectionLink } from "@/components/SectionLink";
 import { ShareLink } from "../contacts/ShareLink";
 import { PublicPageEditor } from "./PublicPageEditor";
@@ -77,7 +78,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const info = (agent.business_info ?? {}) as Info;
   const about = businessDescription(info);
   const requiresPublicationApproval = user.businessRole === "staff" ? (await staffControls(user, agent)).require_publication_approval : true;
-  if (user.businessRole === "staff") return <div className="space-y-5"><RealtimeRefresh channel={`staff-business-${user.id}`} tables={["business_queue_versions", "presence_preferences"]} /><OpenFromHash /><h1 className="text-lg font-semibold">My Business</h1><p className="text-sm text-muted">Handle customer requests in My Agent. {requiresPublicationApproval ? "Suggest reusable answers for an Owner or Manager to approve." : "Add eligible general answers to Questions & Answers after the publication check."}</p><form action={openMyAgent}><button className="btn-primary">Go to My Agent</button></form><Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={`About · ${info.faqs?.length ?? 0} approved answers`}><Tabs label="What your agent knows" tabs={[{ id: "about-business", label: "About", testId: "fold-own-words" }, { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: { count: info.faqs?.length ?? 0, tone: "total" } }]}><div className={BODY}><p className="whitespace-pre-wrap text-sm">{about}</p>{info.hours && <p className="text-sm">{info.hours}</p>}</div><div className={`${BODY} space-y-4`}><PagedList className="space-y-4">{info.faqs?.map((faq, index) => <div key={index} className="text-sm"><p className="font-medium">{faq.q}</p><p className="text-muted">{faq.a}</p></div>)}</PagedList><BusinessAnswerSuggestion approvalRequired={requiresPublicationApproval} /></div></Tabs></Fold><Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, work availability and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold></div>;
+  if (user.businessRole === "staff") return <div className="space-y-5"><RealtimeRefresh channel={`staff-business-${user.id}`} tables={["business_queue_versions", "presence_preferences"]} /><OpenFromHash /><h1 className="text-lg font-semibold">My Business</h1><p className="text-sm text-muted">Handle customer requests in My Agent. {requiresPublicationApproval ? "Suggest reusable answers for an Owner or Manager to approve." : "Add eligible general answers to Questions & Answers after the publication check."}</p><form action={openMyAgent}><button className="btn-primary">Go to My Agent</button></form><Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={`About · ${info.faqs?.length ?? 0} approved answers`}><div className="space-y-3 px-5 pb-5 sm:px-6 sm:pb-6" data-testid="knows-parts"><SubFold name="agent-knows-parts" id="about-business" icon="📝" title="About" testId="fold-own-words" summary={about ? about.slice(0, 100) : "No description yet"} flush><div className={BODY}><p className="whitespace-pre-wrap text-sm">{about}</p>{info.hours && <p className="text-sm">{info.hours}</p>}</div></SubFold><SubFold name="agent-knows-parts" id="questions-answers" icon="❓" title="Q&A" testId="fold-faqs" summary={info.faqs?.length ? plural(info.faqs.length, "approved answer") : "No answers yet"} flush><div className={`${BODY} space-y-4`}><PagedList className="space-y-4">{info.faqs?.map((faq, index) => <div key={index} className="text-sm"><p className="font-medium">{faq.q}</p><p className="text-muted">{faq.a}</p></div>)}</PagedList><BusinessAnswerSuggestion approvalRequired={requiresPublicationApproval} /></div></SubFold></div></Fold><Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, work availability and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold></div>;
   const ownerView = user.businessRole === "owner";
   const scope = typeof requestedScope === "string" && ["all", "team", "person"].includes(requestedScope) ? requestedScope : ownerView ? "all" : "team";
   const personId = typeof requestedPerson === "string" && z.uuid().safeParse(requestedPerson).success ? requestedPerson : !ownerView && scope === "team" ? user.actorId ?? user.id : null;
@@ -167,6 +168,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const readiness = agentReadiness({ about, opening: openingHours, hoursText: details.hours, address: details.address, actions: ways.length, prices: groupItems(offerings.prices).filter((x) => !x.hidden).length });
   const conflicts = await conflictsFor(agent.id);
   const missing = readiness.filter((i) => !i.done);
+  // What's missing, on the card it belongs to (everything but prices lives in About).
+  const aboutTodo = missing.filter((i) => i.key !== "prices");
   const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", waiting ? `❓ ${waiting} customer ${waiting === 1 ? "question" : "questions"} to answer` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
 
   return (
@@ -186,18 +189,12 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
           {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} orders={orders} team={{ summary: teamData.success ? teamSummary(teamData.data) : "Unavailable", content: teamContent }} />}
         </Fold>
         <Fold name={SECTIONS} id="agent-knows" icon="🧠" title="What your agent knows" testId="fold-knows" summary={site?.status === "reading" ? <Thinking label="Scanning your website" className="text-accent" /> : readingOfferings ? <Thinking label="Finding prices" className="text-accent" /> : readySummary} badge={{ count: changeList.length, tone: "new" }}>
-          <AgentReadiness items={readiness} conflicts={conflicts} waiting={waiting} />
-          <Tabs
-            label="What your agent knows"
-            tabs={[
-              { id: "about-business", label: "About", testId: "fold-own-words" },
-              { id: "website-documents", label: "Website & links", testId: "fold-documents", badge: { count: changeList.length, tone: "new" } },
-              { id: "prices-facilities", label: "Prices & facilities", testId: "fold-offerings" },
-              { id: "orders", label: "Orders", testId: "fold-orders" },
-              { id: "questions-answers", label: "Q&A", testId: "fold-faqs", badge: waiting ? { count: waiting, tone: "new" } : { count: faqs.length, tone: "total" } },
-            ]}
-          >
+          <AgentReadiness conflicts={conflicts} />
+          {/* The same cards as the Customer dashboard: each shows where it stands; one open at a time. */}
+          <div className="space-y-3 px-5 pb-5 sm:px-6 sm:pb-6" data-testid="knows-parts">
+            <KeepOpenedInView name="agent-knows-parts" />
             {/* About: the description, hours and address (one save), then the buttons customers tap. */}
+            <SubFold name="agent-knows-parts" id="about-business" icon="📝" title="About" testId="fold-own-words" summary={[...aboutTodo.map((t) => <span key={t.key} className="text-accent">＋ {t.todo}</span>), ...(about.trim().length >= 30 ? [<span key="about">{about.slice(0, 100)}</span>] : [])].flatMap((part, i) => (i ? [<span key={`sep-${i}`}> · </span>, part] : [part]))} flush>
             <section className={BODY} aria-label="About your business">
               <BusinessInfoForm about={about} details={{ hours: details.hours, address: details.address, fromWebsite: Boolean(site?.live_at && (info.hours === undefined || info.address === undefined)), opening: openingHours, note: hoursNote, suggested: openingHours ? null : readHoursText(details.hours) }} />
               <div id="book-or-order" className="scroll-mt-40 border-t border-border pt-4">
@@ -210,6 +207,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               <div id="customer-only" className="scroll-mt-40"><details className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Customer-only information</summary><div className="pt-3"><BusinessInfoForm mode="customers" customers={info.customers ?? ""} /></div></details></div>
               <Link href={`/u/${agent.handle}`} target="_blank" className="block text-sm text-accent underline">See your public page</Link>
             </section>
+            </SubFold>
+            <SubFold name="agent-knows-parts" id="website-documents" icon="🔗" title="Website & links" testId="fold-documents" summary={site ? <>{site.domain}{changeList.length > 0 && <span className="text-accent"> · {plural(changeList.length, "update")} to review</span>}</> : sources.length ? plural(sources.length, "link") : <span className="text-accent">＋ Add your website or a menu</span>} flush>
             <section className={BODY} aria-label="Website and documents">
               <span id="knows" />
               {/* One list, one box: your website (the whole site) first, then pages, PDFs and photos. */}
@@ -241,6 +240,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 <ul>{changeList.map((change) => <li key={change.id} className="py-2 text-sm" data-testid="site-change">{change.text}<span className="block text-xs text-muted">{dayBucket(change.created_at)}</span></li>)}</ul>
               </div>}
             </section>
+            </SubFold>
+            <SubFold name="agent-knows-parts" id="prices-facilities" icon="💷" title="Prices & facilities" testId="fold-offerings" summary={offerings.prices.length ? `${plural(offerings.prices.filter((x) => !x.hidden).length, "price")} your agent can quote` : <span className="text-accent">＋ Add your prices</span>} flush>
             <section className={BODY} aria-label="Prices and facilities">
               {/* Prices right here (read from your menu, price list or website; tap one to change it); facilities on their own page. */}
               <PriceSources sources={priceSourcesNow((allRows ?? []) as SourceRow[], offerings.prices, site?.domain ?? null)} empty={!offerings.prices.length} />
@@ -260,6 +261,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 ))}
               </nav>
             </section>
+            </SubFold>
+            <SubFold name="agent-knows-parts" id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={!ordering.enabled ? "Not taking orders yet" : ordering.paused_until ? "Paused: not taking new orders for now" : `Taking orders · ${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" and ")}`} flush>
             <section className={BODY} aria-label="Ordering through your agent">
               <OrderingEditor
                 settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.own_pickup_hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
@@ -274,12 +277,15 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
                 payments={{ configured: paymentsConfigured(), connected: Boolean(stripeAccount), ready: Boolean(stripeAccount?.charges_enabled), disconnected: !stripeAccount && (await stripeDisconnected(agent.id)), owner: user.businessRole === "owner" }}
               />
             </section>
+            </SubFold>
+            <SubFold name="agent-knows-parts" id="questions-answers" icon="❓" title="Q&A" testId="fold-faqs" summary={waiting ? <span className="text-accent">{plural(waiting, "question")} waiting for you</span> : faqs.length ? plural(faqs.length, "approved answer") : "No questions yet"} flush>
             <section className={BODY} aria-label="Questions and answers">
               <GapsSection gaps={gaps} />
               <p className="hint">Your approved reusable answers. General answers from your team are added here only when you choose to publish them.</p>
               <QuestionsAnswers faqs={faqs} />
             </section>
-          </Tabs>
+            </SubFold>
+          </div>
         </Fold>
         <Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, invitations and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold>
         <Fold name={SECTIONS} id="share" icon="📷" title="Public page & sharing" testId="fold-qr" summary={`${publicPage.cover ? "Cover · " : ""}${publicPage.settings.accent ? `${publicPage.settings.accent[0].toUpperCase()}${publicPage.settings.accent.slice(1)} · ` : ""}Your page, QR code and printable poster`}>
