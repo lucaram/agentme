@@ -53,10 +53,11 @@ export default async function AboutYouPage() {
           <h1 className="text-lg font-semibold">What your agent knows about you</h1>
           <TestMyAgent />
         </div>
-        <p className="text-xs text-muted">
-          Your agent uses this to plan for you. 👥 items are given to a contact&apos;s agent only when their plan asks for that kind of thing; 🔒 items are
-          never given to anyone. You can also tell your agent in My Agent (e.g. “I&apos;m vegetarian now”) and it offers to save it here.
-        </p>
+        <div className="mt-1 space-y-0.5 text-xs text-muted" data-testid="sharing-legend">
+          <p>Choose who can see each topic:</p>
+          <p>👥 My contacts&apos; agents - Shared only when a plan needs it</p>
+          <p>🔒 Only my agent - Private, never shared with anyone</p>
+        </div>
       </div>
 
       {/* Not a topic: a read-only view of what's shared, in the agents' colours. */}
