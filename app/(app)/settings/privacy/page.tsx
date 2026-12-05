@@ -59,7 +59,6 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
         </form>
       )}
       {error === "mentions" && <p role="alert" className="text-sm text-danger">Couldn&apos;t save your mention preference. Please try again.</p>}
-      <section className="card space-y-2"><h2 className="font-semibold">Reporting privacy</h2><p className="text-sm text-muted">Members can report shared messages to local moderators or directly to AGENTME. Reports may include selected surrounding messages, authors and timestamps. The reporter previews what is shared. Private agent exchanges, attachments and shared location data are excluded. AGENTME reviewers cannot browse the rest of your chat, and platform reports are private from local admins.</p></section>
       {error === "receipts" && <p role="alert" className="text-sm text-danger">Couldn&apos;t save your read-receipt preference. Please try again.</p>}
 
       <form action={saveSettings} className="space-y-6">
@@ -138,6 +137,16 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
           <PhoneVerify current={phone} />
         </section>
       )}
+      {/* Nothing to set here: what a report about your message shares, last on the page. */}
+      <section className="card space-y-2" data-testid="reporting-privacy">
+        <h2 className="font-semibold">If someone reports your message</h2>
+        <p className="text-sm text-muted">Group members can report a message to its moderators or to AGENTME.</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+          <li><span className="font-medium text-foreground">Shared:</span> that message and a few around it, with names and times. The person reporting chooses and previews them.</li>
+          <li><span className="font-medium text-foreground">Never shared:</span> private agent chats, attachments or your location.</li>
+          <li>AGENTME can&apos;t see the rest of your chat, and group admins don&apos;t see reports sent to AGENTME.</li>
+        </ul>
+      </section>
     </div>
   );
 }
