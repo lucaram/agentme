@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderStats, type OrderForStats } from "@/lib/orders/stats";
+import { deliveryStats, orderStats, type OrderForStats } from "@/lib/orders/stats";
 
 const period = { start: "2026-12-01T00:00:00.000Z", end: "2026-12-08T00:00:00.000Z", days: 7 };
 let n = 0;
@@ -47,6 +47,30 @@ describe("the Orders dashboard", () => {
     expect([s.pickup, s.delivery]).toEqual([6, 1]);
     expect(s.best).toEqual([{ title: "Margherita", quantity: 4 }, { title: "Tiramisu", quantity: 1 }]);
     expect(s.daily.map((d) => d.orders)).toEqual([0, 1, 2, 1, 1, 2, 0]);
+  });
+
+  it("deliveries: how long, on time or late, fees, where, and who took them", () => {
+    const fee = (amount: number) => ({ title: "Delivery", quantity: 1, variant_id: "gid://agentme/Delivery/x/fee", unit_amount: amount });
+    const d = deliveryStats([
+      // 40 minutes, inside its window: on time; your staff.
+      order({ paid: at(2, 18), closed_at: at(2, 18, 40), fulfilment: { type: "delivery", at: at(2, 18, 30), until: at(2, 18, 45), district: "E1", courier: { own: true, name: "Our driver" } }, lines: [fee(250)] }),
+      // 70 minutes, 25 after its window (more than the 10-minute grace): late; a courier service.
+      order({ paid: at(3, 19), closed_at: at(3, 20, 10), fulfilment: { type: "delivery", at: at(3, 19, 30), until: at(3, 19, 45), district: "E1", courier: { own: false, name: "Uber Direct" } }, lines: [fee(250)] }),
+      // 50 minutes, 5 after the time it was given when it went out (within the grace): on time; the courier partner.
+      order({ paid: at(4, 12), closed_at: at(4, 12, 50), fulfilment: { type: "delivery", at: at(4, 12, 30), until: at(4, 12, 40), eta: at(4, 12, 45), district: "N1", job: { status: "accepted" } }, lines: [fee(300)] }),
+      // The customer was told it was late: late, whatever the times say.
+      order({ paid: at(5, 12), closed_at: at(5, 12, 30), late_customer_at: at(5, 12, 25), fulfilment: { type: "delivery", at: at(5, 12, 30), district: "E2" }, lines: [fee(250)] }),
+      // Refunded before it went out: counted, no fee, not timed.
+      order({ paid: at(6, 12), status: "declined", refunded_at: at(6, 12, 5), fulfilment: { type: "delivery", at: at(6, 12, 30), district: "E1" }, lines: [fee(250)] }),
+    ])!;
+    expect(d.count).toBe(5);
+    expect(d.medianMinutes).toBe(45); // 40, 70, 50, 30
+    expect([d.measured, d.late]).toEqual([4, 2]);
+    expect(d.fees).toBe(250 + 250 + 300 + 250);
+    expect(d.areas).toEqual([{ district: "E1", count: 3 }, { district: "E2", count: 1 }, { district: "N1", count: 1 }]);
+    expect(d.by).toEqual([{ label: "Courier partner", count: 1 }, { label: "Uber Direct", count: 1 }, { label: "Your staff", count: 1 }]);
+    expect(deliveryStats([])).toBeNull();
+    expect(s.deliveries?.count).toBe(1);
   });
 
   it("an empty period", () => {
