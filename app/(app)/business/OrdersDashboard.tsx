@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { OrderStats } from "@/lib/orders/stats";
+import type { DeliveryStats, OrderStats } from "@/lib/orders/stats";
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -7,9 +7,9 @@ const pct = (part: number, total: number) => (total ? Math.round(part / total * 
 
 /**
  * Orders, in the Customer dashboard: what came in and what it came to, how orders ended, how fast you
- * accept, pickup or delivery, best sellers, and what's open right now (handled in My Agent).
+ * accept, pickup or delivery, best sellers, what's open right now (handled in My Agent), and Delivery.
  */
-export function OrdersDashboard({ stats: s, days }: { stats: OrderStats; days: number }) {
+export function OrdersDashboard({ stats: s, days, deliveryPromise = null }: { stats: OrderStats; days: number; /** The delivery time customers are told (null: no delivery). */ deliveryPromise?: number | null }) {
   const m = (minor: number) => money(minor, s.currency);
   const change = s.previous === s.received ? "Same as the previous period" : s.previous ? `${Math.abs(Math.round((s.received - s.previous) / s.previous * 100))}% ${s.received > s.previous ? "more" : "fewer"} than the previous period` : s.received ? "None in the previous period" : "No orders in this period";
   const openNow = s.open.toAccept + s.open.preparing + s.open.ready;
@@ -77,6 +77,56 @@ export function OrdersDashboard({ stats: s, days }: { stats: OrderStats; days: n
             ) : <p className="hint mt-1">Nothing sold in this period yet.</p>}
           </div>
         </section>
+      </div>
+
+      {(s.deliveries || deliveryPromise !== null) && <DeliveryBlock d={s.deliveries} received={s.received} promise={deliveryPromise} money={m} />}
+    </section>
+  );
+}
+
+/** Delivery: how many, how long, on time, the fees; where they go and who takes them. */
+function DeliveryBlock({ d, received, promise, money }: { d: DeliveryStats | null; received: number; promise: number | null; money: (minor: number) => string }) {
+  if (!d) return (
+    <section className="space-y-2" aria-label="Delivery" data-testid="delivery-stats">
+      <p className="text-sm font-medium">Delivery</p>
+      <p className="hint">No deliveries in this period yet.</p>
+    </section>
+  );
+  const onTime = d.measured - d.late;
+  const slow = promise !== null && d.medianMinutes !== null && d.medianMinutes > promise + 5;
+  const topArea = Math.max(1, ...d.areas.map((a) => a.count));
+  return (
+    <section className="space-y-3" aria-label="Delivery" data-testid="delivery-stats">
+      <p className="text-sm font-medium">Delivery</p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="delivery-metrics">
+        <Tile title="Deliveries" value={String(d.count)} detail={`${pct(d.count, received)}% of orders`} />
+        <Tile title="Delivery time" value={d.medianMinutes === null ? "—" : `${d.medianMinutes} min`} detail={d.medianMinutes === null ? "None delivered yet" : promise !== null ? `Typical · you promise ${promise} min` : "Typical, from payment"} warn={slow} />
+        <Tile title="On time" value={d.measured ? `${onTime} of ${d.measured}` : "—"} detail={!d.measured ? "None delivered yet" : d.late ? `${d.late} late` : "None late"} warn={d.late > 0} />
+        <Tile title="Delivery fees" value={money(d.fees)} detail={`From ${d.count} ${d.count === 1 ? "delivery" : "deliveries"}`} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {d.areas.length > 0 && (
+          <div>
+            <p className="text-sm font-medium">Where they go</p>
+            <ol className="mt-2 space-y-2" data-testid="delivery-where">
+              {d.areas.map((a) => (
+                <li key={a.district}>
+                  <div className="mb-1 flex justify-between gap-3 text-sm"><span>{a.district}</span><b>{a.count}</b></div>
+                  <div className="h-2 rounded-full bg-accent-soft"><div className="h-2 rounded-full bg-[#60a5fa]" style={{ width: `${pct(a.count, topArea)}%` }} /></div>
+                </li>
+              ))}
+            </ol>
+            <p className="hint mt-1">Postcode areas only, never full addresses.</p>
+          </div>
+        )}
+        {d.by.length > 0 && (
+          <div>
+            <p className="text-sm font-medium">Who delivered</p>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm" data-testid="delivery-by">
+              {d.by.map((b) => <Stat key={b.label} label={b.label} value={b.count} />)}
+            </dl>
+          </div>
+        )}
       </div>
     </section>
   );
