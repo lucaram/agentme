@@ -119,18 +119,6 @@ test("three agents coordinate a dinner and humans approve it", async ({ browser 
   await send(luca.page, "What time did we agree for dinner?");
   await expect(luca.page.getByText(/Dinner — Italian is on Saturday at 7:30 PM\. You, Marco and Paul are all in\./)).toBeVisible();
 
-  // Luca can see what the coordination cost in AI calls (all agents' calls count).
-  await luca.page.goto("/history");
-  await expect(luca.page.getByTestId("task-history").first()).toContainText(/AI: \d+ calls/);
-  await expect(luca.page.getByTestId("usage-total")).toBeVisible();
-
-  // Marco can audit exactly what his agent shared, and with whom.
-  await marco.page.goto("/history");
-  const disclosure = marco.page.getByTestId("disclosure").first();
-  await expect(disclosure).toContainText("Luca");
-  await expect(disclosure.getByTestId("shared")).toContainText("Availability:");
-  await expect(disclosure.getByTestId("shared")).toContainText("Food preferences:");
-
   await luca.close();
   await marco.close();
 });

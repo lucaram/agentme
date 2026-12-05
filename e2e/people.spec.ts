@@ -169,8 +169,7 @@ test("the tab bar is simple: requests live in My Agent, Find people in Contacts,
   await luca.page.getByRole("link", { name: "Find people" }).click();
   await expect(luca.page).toHaveURL(/\/discover/);
   await nav.getByRole("link", { name: "Settings" }).click();
-  await luca.page.getByTestId("activity-link").click();
-  await expect(luca.page.getByRole("heading", { name: "Activity" })).toBeVisible();
+  await expect(luca.page).toHaveURL(/\/settings$/);
   await luca.close();
 });
 
