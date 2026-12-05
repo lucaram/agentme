@@ -177,8 +177,9 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
       <RealtimeRefresh channel={`business-${user.id}`} tables={["business_sources", "business_sites", "business_action_events", "inbox_items", "task_exchanges", "business_queue_versions", "presence_preferences"]} />
       <OpenFromHash />
       {welcome && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="business-welcome">🎉 {agent.display_name} is live at @{agent.handle}. You are now acting as your business. Manage its information below, then share its page with customers.</p>}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 className="text-lg font-semibold">My Business</h1><p className="text-xs text-muted">Manage your public profile, customer actions and the information your agent uses.</p></div>
+      {/* The tab and the cards below say where you are (like Groups, Communities and Settings). */}
+      <h1 className="sr-only">My Business</h1>
+      <div className="flex justify-end">
         <TestAgent />
       </div>
       {live && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="site-live">Your website information is published. Automatic checks are available approximately daily, and changes appear in Website &amp; links.</p>}
