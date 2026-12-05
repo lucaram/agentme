@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Fold } from "@/components/Fold";
+import { OpenFromHash } from "@/components/OpenFromHash";
+import { OrdersPaymentsCards } from "./orders/OrdersPaymentsCards";
 import { adminClient } from "@/lib/supabase/admin";
 import { requireAgent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +30,7 @@ export default async function SettingsPage() {
   const addresses = personal && !agent.guest ? (await listAddresses(user.id)).length : 0;
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
-  const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean }[] = [
+  const rows: { href: string; icon: string; title: string; summary: string; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: boolean }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
     ...(platformStaff ? [{ href: "/moderation", icon: "🛡️", title: "Platform moderation", summary: "Review reported messages, groups and communities" }] : []),
     {
@@ -53,7 +56,7 @@ export default async function SettingsPage() {
       : []),
     ...(personal && !agent.guest
       ? [{
-          href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link",
+          href: "/settings/orders", icon: "🛒", title: "Orders & payments", testId: "orders-settings-link", fold: true,
           summary: [
             passkeys ? `${passkeys} ${passkeys === 1 ? "passkey" : "passkeys"}` : "No passkey yet",
             addresses ? `${addresses} ${addresses === 1 ? "address" : "addresses"}` : "no address",
@@ -93,8 +96,17 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Settings</h1>
+      <OpenFromHash />
       <nav aria-label="Settings" className="space-y-2">
-        {rows.map((r) => (
+        {rows.map((r) => r.fold ? (
+          // Like the sections of My Business: it opens here, with its cards inside.
+          <Fold key={r.href} id="orders-payments" icon={r.icon} title={r.title} summary={r.summary} testId={r.testId}>
+            <div className="space-y-3 p-4 sm:p-5">
+              <p className="text-xs text-muted">How you approve orders your agent prepares, where they&apos;re delivered, and which businesses can send you offers.</p>
+              <OrdersPaymentsCards userId={user.id} />
+            </div>
+          </Fold>
+        ) : (
           <Link
             key={r.href}
             href={r.href}

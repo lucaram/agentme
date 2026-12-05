@@ -71,7 +71,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
               <select className="input text-sm" value={addressId} onChange={(e) => setAddressId(e.target.value)} disabled={pending} data-testid="order-address">
                 {draft.addresses.map((a) => <option key={a.id} value={a.id} disabled={!a.in_area}>{a.label} · {a.line}{a.in_area ? "" : " (outside their area)"}</option>)}
               </select>
-              <Link href="/settings/orders#addresses" className="mt-1 inline-block text-accent underline">Your addresses</Link>
+              <Link href="/settings#addresses" className="mt-1 inline-block text-accent underline">Your addresses</Link>
             </label>
           )}
           <p className="text-xs text-muted" data-testid="order-sharing">
@@ -96,7 +96,7 @@ export function OrderDraftCard({ messageId, draft }: { messageId: string; draft:
       )}
       {error && (
         <p className="text-xs text-danger" role="alert">
-          {error}{/passkey/i.test(error) && <> <Link href="/settings/orders#passkeys" className="underline">Set up a passkey</Link></>}
+          {error}{/passkey/i.test(error) && <> <Link href="/settings#passkeys" className="underline">Set up a passkey</Link></>}
           {/phone number/i.test(error) && <> <Link href="/settings/privacy" className="underline">Verify your phone</Link></>}
         </p>
       )}
