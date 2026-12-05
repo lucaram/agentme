@@ -11,7 +11,7 @@ export default async function PricesPage() {
       {/* Reading happens in the background: the page updates when it starts and ends. */}
       <RealtimeRefresh channel={`prices-${agentId}`} tables={["business_sources"]} />
       <div>
-        <Link href="/business#prices-facilities" className="text-sm text-accent hover:underline" data-testid="back-to-knows">‹ What your agent knows</Link>
+        <Link href="/business#prices-facilities" className="text-sm text-accent hover:underline" data-testid="back-to-knows">‹ What your agent knows about your business</Link>
         <h1 className="mt-1 text-lg font-semibold">Prices</h1>
         <p className="text-xs text-muted">Read from your menu, price list or website, by category. Tap one to change it.</p>
       </div>
