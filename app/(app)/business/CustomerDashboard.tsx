@@ -5,6 +5,7 @@ import type { OrderStats } from "@/lib/orders/stats";
 import { OrdersDashboard } from "./OrdersDashboard";
 import { CustomerQuestions } from "./CustomerQuestions";
 import { SubFold } from "@/components/SubFold";
+import { DASHBOARD_PERIODS, chartRows } from "@/lib/business/periods";
 
 const rate = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -16,8 +17,10 @@ export function CustomerDashboard({ data, approvedAnswers, business, orders = nu
   const t = data.totals;
   const comparable = data.history_since && Date.parse(data.history_since) <= Date.parse(data.start) - data.days * 86400000;
   const change = comparable ? t.previous === t.received ? "Same number as the previous period" : t.previous ? `${Math.abs(Math.round((t.received - t.previous) / t.previous * 100))}% ${t.received > t.previous ? "more" : "fewer"} than the previous period` : "No questions in the previous period" : "More history is needed for a period comparison";
-  const maximum = Math.max(4, Math.ceil(Math.max(0, ...data.daily.map((d) => d.total)) / 4) * 4);
-  const barWidth = 640 / data.daily.length;
+  // A year shows weeks (52 bars, not 365).
+  const { rows: bars, weekly } = chartRows(data.daily, data.days);
+  const maximum = Math.max(4, Math.ceil(Math.max(0, ...bars.map((d) => d.total)) / 4) * 4);
+  const barWidth = 640 / bars.length;
   const clickTotal = data.clicks.reduce((n, c) => n + c.clicks, 0);
   const channels = [
     { label: "Booking links", kinds: ["book"], icon: "📅" },
@@ -31,7 +34,7 @@ export function CustomerDashboard({ data, approvedAnswers, business, orders = nu
   return <section className="space-y-3 p-5 sm:p-6" aria-label="Customer dashboard" data-testid="customer-dashboard">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h2 className="font-semibold">Your agent at work</h2><p className="hint">{date(data.start)} – {date(new Date(Date.parse(data.end) - 1).toISOString())} · UTC</p></div>
-      <nav aria-label="Dashboard period" className="flex gap-1 rounded-full border border-border p-1">{[7, 30, 90].map((days) => <Link key={days} href={`/business?days=${days}#customer-dashboard`} aria-current={data.days === days ? "page" : undefined} className={`rounded-full px-3 py-1.5 text-sm ${data.days === days ? "bg-accent text-white dark:text-black" : "text-muted hover:bg-accent-soft"}`}>{days} days</Link>)}</nav>
+      <nav aria-label="Dashboard period" className="flex gap-1 rounded-full border border-border p-1">{DASHBOARD_PERIODS.map((days) => <Link key={days} href={`/business?days=${days}#customer-dashboard`} aria-current={data.days === days ? "page" : undefined} className={`rounded-full px-3 py-1.5 text-sm ${data.days === days ? "bg-accent text-white dark:text-black" : "text-muted hover:bg-accent-soft"}`}>{days} days</Link>)}</nav>
     </div>
     {team && <SubFold icon="👥" title="People & teams" summary={team.summary} id="dashboard-team" testId="dashboard-team">{team.content}</SubFold>}
     <SubFold icon="💬" title="Customer questions" id="dashboard-questions" testId="dashboard-questions"
@@ -44,15 +47,15 @@ export function CustomerDashboard({ data, approvedAnswers, business, orders = nu
     </div>
     <div className="rounded-2xl bg-accent-soft/40 p-4 text-sm" data-testid="dashboard-insight">{t.received ? <>Your agent answered <b>{t.automatic} of {t.received}</b> recorded questions without involving your team.</> : <>Your dashboard starts with the first question a customer asks your business agent.</>}</div>
     <section className="space-y-3 rounded-2xl border border-border p-4" aria-label="Questions over time">
-      <div><h3 className="font-semibold">Questions over time</h3><p className="hint">Outcomes of questions received each day. Today is still in progress.</p></div>
+      <div><h3 className="font-semibold">Questions over time</h3><p className="hint">Outcomes of questions received each {weekly ? "week" : "day"}. Today is still in progress.</p></div>
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">{outcomes.map(([key, label]) => <span key={key} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: colours[key] }} />{label}</span>)}</div>
-      <svg viewBox="0 0 720 225" role="img" aria-label={`Daily recorded questions over ${data.days} days, grouped by outcome`} className="w-full">
+      <svg viewBox="0 0 720 225" role="img" aria-label={`${weekly ? "Weekly" : "Daily"} recorded questions over ${data.days} days, grouped by outcome`} className="w-full">
         {[0, 1, 2, 3, 4].map((tick) => <g key={tick}><line x1="42" x2="696" y1={185 - tick * 40} y2={185 - tick * 40} stroke="currentColor" opacity=".1" /><text x="34" y={189 - tick * 40} textAnchor="end" fill="currentColor" fontSize="10" opacity=".6">{Math.round(maximum * tick / 4)}</text></g>)}
-        {data.daily.map((d, i) => { let top = 185; return <g key={d.day}><title>{`${date(d.day)}: ${d.total} questions; ${d.automatic} agent, ${d.team} team, ${d.pending} awaiting team, ${d.unanswered} missed, ${d.closed} closed, ${d.redirected} redirected`}</title>{outcomes.map(([key]) => { const height = d[key] / maximum * 160; top -= height; return <rect key={key} x={48 + i * barWidth} y={top} width={Math.max(1, barWidth - 2)} height={height} rx="1" fill={colours[key]} />; })}</g>; })}
-        {[0, Math.floor((data.daily.length - 1) / 2), data.daily.length - 1].map((i) => <text key={i} x={48 + i * barWidth} y="211" textAnchor={i === 0 ? "start" : i === data.daily.length - 1 ? "end" : "middle"} fill="currentColor" fontSize="11" opacity=".6">{date(data.daily[i].day).replace(/ \d{4}$/, "")}</text>)}
+        {bars.map((d, i) => { let top = 185; return <g key={d.day}><title>{`${weekly ? "Week of " : ""}${date(d.day)}: ${d.total} questions; ${d.automatic} agent, ${d.team} team, ${d.pending} awaiting team, ${d.unanswered} missed, ${d.closed} closed, ${d.redirected} redirected`}</title>{outcomes.map(([key]) => { const height = d[key] / maximum * 160; top -= height; return <rect key={key} x={48 + i * barWidth} y={top} width={Math.max(1, barWidth - 2)} height={height} rx="1" fill={colours[key]} />; })}</g>; })}
+        {[0, Math.floor((bars.length - 1) / 2), bars.length - 1].map((i) => <text key={i} x={48 + i * barWidth} y="211" textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"} fill="currentColor" fontSize="11" opacity=".6">{date(bars[i].day).replace(/ \d{4}$/, "")}</text>)}
       </svg>
       {!t.received && <p className="hint">No recorded questions in this period.</p>}
-      <details><summary className="cursor-pointer text-xs text-accent">View daily figures</summary><div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Daily question outcomes in UTC</caption><thead><tr>{["Date", "Questions", "Agent", "Team", "Waiting", "Missed", "Closed", "Redirected"].map((label) => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>{data.daily.map((d) => <tr key={d.day} className="border-t border-border"><th className="p-2 font-normal">{date(d.day)}</th>{[d.total,d.automatic,d.team,d.pending,d.unanswered,d.closed,d.redirected].map((value,i) => <td key={i} className="p-2">{value}</td>)}</tr>)}</tbody></table></div></details>
+      <details><summary className="cursor-pointer text-xs text-accent">View {weekly ? "weekly" : "daily"} figures</summary><div className="mt-2 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="sr-only">{weekly ? "Weekly" : "Daily"} question outcomes in UTC</caption><thead><tr>{[weekly ? "Week of" : "Date", "Questions", "Agent", "Team", "Waiting", "Missed", "Closed", "Redirected"].map((label) => <th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>{bars.map((d) => <tr key={d.day} className="border-t border-border"><th className="p-2 font-normal">{date(d.day)}</th>{[d.total,d.automatic,d.team,d.pending,d.unanswered,d.closed,d.redirected].map((value,i) => <td key={i} className="p-2">{value}</td>)}</tr>)}</tbody></table></div></details>
       <p className="hint">Each question has one outcome. Closed and redirected questions are excluded from missed questions.</p>
     </section>
     <CustomerQuestions questions={data.questions} unlabelled={data.unlabelled} approvedAnswers={approvedAnswers} totals={{ unanswered: t.unanswered, closed: t.closed, redirected: t.redirected }} business={business} />

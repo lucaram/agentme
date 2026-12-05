@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { DeliveryStats, OrderStats } from "@/lib/orders/stats";
+import { chartRows } from "@/lib/business/periods";
 
 const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(minor / 100);
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -13,8 +14,10 @@ export function OrdersDashboard({ stats: s, days, deliveryPromise = null }: { st
   const m = (minor: number) => money(minor, s.currency);
   const change = s.previous === s.received ? "Same as the previous period" : s.previous ? `${Math.abs(Math.round((s.received - s.previous) / s.previous * 100))}% ${s.received > s.previous ? "more" : "fewer"} than the previous period` : s.received ? "None in the previous period" : "No orders in this period";
   const openNow = s.open.toAccept + s.open.preparing + s.open.ready;
-  const top = Math.max(1, ...s.daily.map((d) => d.orders));
-  const barWidth = 640 / s.daily.length;
+  // A year shows weeks (52 bars, not 365).
+  const { rows: bars, weekly } = chartRows(s.daily, days);
+  const top = Math.max(1, ...bars.map((d) => d.orders));
+  const barWidth = 640 / bars.length;
   const ended = s.collected + s.delivered + s.refunded.count;
   return (
     <section className="space-y-4" aria-label="Orders" data-testid="orders-dashboard">
@@ -32,12 +35,12 @@ export function OrdersDashboard({ stats: s, days, deliveryPromise = null }: { st
 
       <section className="space-y-2" aria-label="Orders over time">
         <p className="text-sm font-medium">Orders over time</p>
-        <svg viewBox="0 0 720 150" role="img" aria-label={`Paid orders each day over ${days} days`} className="w-full">
+        <svg viewBox="0 0 720 150" role="img" aria-label={`Paid orders each ${weekly ? "week" : "day"} over ${days} days`} className="w-full">
           <line x1="42" x2="696" y1="120" y2="120" stroke="currentColor" opacity=".15" />
           <text x="34" y="124" textAnchor="end" fill="currentColor" fontSize="10" opacity=".6">0</text>
           <text x="34" y="24" textAnchor="end" fill="currentColor" fontSize="10" opacity=".6">{top}</text>
-          {s.daily.map((d, i) => { const h = d.orders / top * 100; return <rect key={d.day} x={48 + i * barWidth} y={120 - h} width={Math.max(1, barWidth - 2)} height={h} rx="2" fill="#34d399"><title>{`${day(d.day)}: ${d.orders} ${d.orders === 1 ? "order" : "orders"}`}</title></rect>; })}
-          {[0, Math.floor((s.daily.length - 1) / 2), s.daily.length - 1].map((i) => <text key={i} x={48 + i * barWidth} y="142" textAnchor={i === 0 ? "start" : i === s.daily.length - 1 ? "end" : "middle"} fill="currentColor" fontSize="11" opacity=".6">{day(s.daily[i].day)}</text>)}
+          {bars.map((d, i) => { const h = d.orders / top * 100; return <rect key={d.day} x={48 + i * barWidth} y={120 - h} width={Math.max(1, barWidth - 2)} height={h} rx="2" fill="#34d399"><title>{`${weekly ? "Week of " : ""}${day(d.day)}: ${d.orders} ${d.orders === 1 ? "order" : "orders"}`}</title></rect>; })}
+          {[0, Math.floor((bars.length - 1) / 2), bars.length - 1].map((i) => <text key={i} x={48 + i * barWidth} y="142" textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"} fill="currentColor" fontSize="11" opacity=".6">{day(bars[i].day)}</text>)}
         </svg>
       </section>
 
