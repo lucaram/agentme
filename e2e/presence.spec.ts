@@ -34,7 +34,7 @@ test("contacts and chat headers show live human status; invisible and privacy ha
     await status(luca.page, "Online (automatic)"); await expect(badge).toHaveText("Online");
     await marco.page.getByRole("button", { name: "Message", exact: true }).click(); await expect(marco.page).toHaveURL(/\/chats\//); await expect(badge).toHaveText("Online");
     const search = marco.page.getByRole("combobox"); await search.fill(f.luca.agent.handle); await expect(marco.page.getByRole("listbox")).toContainText("Online"); await search.press("Escape");
-    await luca.page.goto("/settings/privacy"); const online = luca.page.getByRole("heading", { name: "Online status", exact: true }).locator(".."); await online.getByRole("radio", { name: /Nobody/ }).check(); await luca.page.getByRole("button", { name: "Save", exact: true }).click();
+    await luca.page.goto("/settings/privacy"); const online = luca.page.getByRole("heading", { name: "Who can see when you're online", exact: true }).locator(".."); await online.getByRole("radio", { name: /Nobody/ }).check(); await luca.page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(badge).toHaveCount(0);
     const hidden = await marco.page.request.get(`/api/presence?ids=${f.luca.agent.id}`); expect((await hidden.json()).peers).toEqual([]);
     await online.getByRole("radio", { name: /My contacts/ }).check(); await luca.page.getByRole("button", { name: "Save", exact: true }).click(); await expect(badge).toHaveText("Online");
