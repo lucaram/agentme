@@ -170,7 +170,20 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
   const missing = readiness.filter((i) => !i.done);
   // What's missing, on the card it belongs to (everything but prices lives in About).
   const aboutTodo = missing.filter((i) => i.key !== "prices");
-  const readySummary = [missing.length ? `${missing.length} to add: ${missing.map((i) => i.label).join(", ")}` : "✓ Ready to answer customers", conflicts.length ? `⚠️ ${conflicts.length} to check` : "", waiting ? `❓ ${waiting} customer ${waiting === 1 ? "question" : "questions"} to answer` : "", ordering.enabled ? (ordering.paused_until ? "orders paused" : "taking orders") : ""].filter(Boolean).join(" · ");
+  const readyParts = [
+    ...(missing.length ? missing.map((i) => <span key={i.key} className="text-accent">＋ {i.todo}</span>) : [<span key="ready">✓ Ready to answer customers</span>]),
+    ...(conflicts.length ? [<span key="conflicts">⚠️ {plural(conflicts.length, "detail")} to check</span>] : []),
+    ...(waiting ? [<span key="waiting">❓ {plural(waiting, "customer question")} to answer</span>] : []),
+  ];
+  const readySummary = readyParts.flatMap((part, i) => (i ? [<span key={`sep-${i}`}> · </span>, part] : [part]));
+  // Staff & access: who's on the team, and invitations still waiting.
+  const [{ count: teamCount }, { count: pendingInvites }] = await Promise.all([
+    adminClient().from("business_managers").select("user_id", { count: "exact", head: true }).eq("business_agent_id", agent.id),
+    adminClient().from("business_staff_invites").select("id", { count: "exact", head: true }).eq("business_agent_id", agent.id).eq("status", "pending").gt("expires_at", new Date().toISOString()),
+  ]);
+  const team = Math.max(teamCount ?? 0, 1);
+  const staffSummary = team <= 1 && !pendingInvites ? "Just you so far · invite your team"
+    : [team > 1 ? plural(team, "person", "people") : "Just you", pendingInvites ? `${plural(pendingInvites, "invitation")} pending` : ""].filter(Boolean).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -184,7 +197,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
       </div>
       {live && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm" role="status" data-testid="site-live">Your website information is published. Automatic checks are available approximately daily, and changes appear in Website &amp; links.</p>}
       <div className="space-y-3" data-testid="business-sections">
-        <Fold name={SECTIONS} id="customer-dashboard" icon="📊" title="Customer dashboard" testId="fold-activity" summary={dashboard ? `${period} days · ${plural(dashboard.totals.received, "recorded question")} · agent answered ${dashboard.totals.automatic}${orders ? ` · ${plural(orders.received, "order")}` : ""}` : "Team performance and activity"}>
+        <Fold name={SECTIONS} id="customer-dashboard" icon="📊" title="Customer dashboard" testId="fold-activity" summary={dashboard ? `Last ${period} days · ${dashboard.totals.received ? `${plural(dashboard.totals.received, "customer question")} · ${dashboard.totals.automatic} answered by your agent` : "no customer questions yet"}${orders ? ` · ${plural(orders.received, "order")} received` : ""}` : "Team performance and activity"}>
           <span id="customer-inbox" /><span id="customer-activity" />
           {!(ownerView && scope === "all") && <div className="space-y-5 p-5 sm:p-6">{teamContent}</div>}
           {ownerView && scope === "all" && <CustomerDashboard data={dashboard} approvedAnswers={faqs.length} orders={orders} team={{ summary: teamData.success ? teamSummary(teamData.data) : "Unavailable", content: teamContent }} />}
@@ -209,7 +222,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               <Link href={`/u/${agent.handle}`} target="_blank" className="block text-sm text-accent underline">See your public page</Link>
             </section>
             </SubFold>
-            <SubFold name="agent-knows-parts" id="website-documents" icon="🔗" title="Website & links" testId="fold-documents" summary={site ? <>{site.domain}{changeList.length > 0 && <span className="text-accent"> · {plural(changeList.length, "update")} to review</span>}</> : sources.length ? plural(sources.length, "link") : <span className="text-accent">＋ Add your website or a menu</span>} flush>
+            <SubFold name="agent-knows-parts" id="website-documents" icon="🔗" title="Website & links" testId="fold-documents" summary={site ? <>{site.domain}{changeList.length > 0 && <span className="text-accent"> · {plural(changeList.length, "update")} to review</span>}</> : sources.length ? `${plural(sources.length, "link")} your agent reads` : <span className="text-accent">＋ Add your website or a menu</span>} flush>
             <section className={BODY} aria-label="Website and documents">
               <span id="knows" />
               {/* One list, one box: your website (the whole site) first, then pages, PDFs and photos. */}
@@ -263,7 +276,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               </nav>
             </section>
             </SubFold>
-            <SubFold name="agent-knows-parts" id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={!ordering.enabled ? "Not taking orders yet" : ordering.paused_until ? "Paused: not taking new orders for now" : `Taking orders · ${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" and ")}`} flush>
+            <SubFold name="agent-knows-parts" id="orders" icon="🛒" title="Orders" testId="fold-orders" summary={!ordering.enabled ? "Not taking orders yet" : ordering.paused_until ? "Paused: not taking new orders for now" : `Open for orders: ${[ordering.pickup && "pickup", ordering.delivery && "delivery"].filter(Boolean).join(" and ")}`} flush>
             <section className={BODY} aria-label="Ordering through your agent">
               <OrderingEditor
                 settings={{ enabled: ordering.enabled, notice_minutes: ordering.notice_minutes, min_order: fromMinor(ordering.min_order, ordering.currency), max_order: fromMinor(ordering.max_order, ordering.currency), hours: ordering.own_pickup_hours, contacts_only: ordering.contacts_only, currency: ordering.currency,
@@ -279,7 +292,7 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
               />
             </section>
             </SubFold>
-            <SubFold name="agent-knows-parts" id="questions-answers" icon="❓" title="Q&A" testId="fold-faqs" summary={waiting ? <span className="text-accent">{plural(waiting, "question")} waiting for you</span> : faqs.length ? plural(faqs.length, "approved answer") : "No questions yet"} flush>
+            <SubFold name="agent-knows-parts" id="questions-answers" icon="❓" title="Q&A" testId="fold-faqs" summary={waiting ? <span className="text-accent">{plural(waiting, "question")} waiting for you</span> : faqs.length ? `${plural(faqs.length, "approved answer")} your agent can use` : "No questions yet"} flush>
             <section className={BODY} aria-label="Questions and answers">
               <GapsSection gaps={gaps} />
               <p className="hint">Your approved reusable answers. General answers from your team are added here only when you choose to publish them.</p>
@@ -288,8 +301,8 @@ export default async function MyBusinessPage({ searchParams }: PageProps<"/busin
             </SubFold>
           </div>
         </Fold>
-        <Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary="Your team, invitations and permissions" testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold>
-        <Fold name={SECTIONS} id="share" icon="📷" title="Public page & sharing" testId="fold-qr" summary={`${publicPage.cover ? "Cover · " : ""}${publicPage.settings.accent ? `${publicPage.settings.accent[0].toUpperCase()}${publicPage.settings.accent.slice(1)} · ` : ""}Your page, QR code and printable poster`}>
+        <Fold name={SECTIONS} id="staff-access" icon="👥" title="Staff & access" summary={staffSummary} testId="fold-staff"><div className={BODY}><StaffSection /></div></Fold>
+        <Fold name={SECTIONS} id="share" icon="📷" title="Public page & sharing" testId="fold-qr" summary="Your public page, QR code and printable poster">
           <section className={BODY} aria-label="Public page and sharing">
             <p className="hint">
               Every business has a public page: it&apos;s what your QR code and link open, and where customers ask your agent. It&apos;s built from what you&apos;ve already filled in.
