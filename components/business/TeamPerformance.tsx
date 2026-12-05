@@ -23,7 +23,7 @@ export function TeamPerformance({ data }: { data: TeamDashboardData }) {
       <TeamTile id="replies" label="Replies" value={summary.answered} note="Sent by your team" />
       {data.pending > 0
         ? <TeamTile id="waiting" label="Waiting" value={data.pending} note="Reply in My Agent ›" href="/inbox" warn />
-        : <TeamTile id="waiting" label="Waiting" value={0} note="Nothing waiting" />}
+        : <TeamTile id="waiting" label="Waiting" value={0} note="Nothing waiting for replies" />}
       <TeamTile id="reply-time" label="Reply time" value={elapsed(summary.medianSeconds)} note={summary.medianSeconds === null ? "No replies yet" : "Typical, from handoff"} />
       <TeamTile id="qa-added" label="Q&A added" value={summary.published} note="Open Q&A ›" section="questions-answers" />
     </div>
