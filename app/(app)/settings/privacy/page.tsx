@@ -21,7 +21,7 @@ function Choice({ name, value, checked, title, hint, type = "radio" }: { name: s
   );
 }
 
-/** Settings → Privacy: who can reach your agent, add you to groups, find you, and ask you for tips. */
+/** Settings → Privacy: who can see you, reach your agent, add you to groups and find you. */
 export default async function PrivacySettingsPage({ searchParams }: PageProps<"/settings/privacy">) {
   const { user, agent } = await requireAgent();
   const { saved, error } = await searchParams;
@@ -41,7 +41,7 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
 
   return (
     <div className="space-y-6">
-      <SettingsHeader title="Privacy" hint="Who can reach your agent, add you to groups, find you, and ask you for tips." />
+      <SettingsHeader title="Privacy" hint="Who can see you, reach your agent, add you to groups and find you." />
       <SavedNote show={saved === "1"} />
       {error === "departures" && <p role="alert" className="text-sm text-danger">Couldn&apos;t save your team departures choice. Please try again.</p>}
       {departures && (
@@ -64,7 +64,7 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
       <form action={saveSettings} className="space-y-6">
         <input type="hidden" name="return_to" value="/settings/privacy" />
         <section className="card space-y-3">
-          <h2 className="font-semibold">Online status</h2>
+          <h2 className="font-semibold">{agent.type === "business" ? "Online status" : "Who can see when you're online"}</h2>
           {agent.type === "business" ? <Choice type="checkbox" name="team_presence" value="on" checked={presence?.visibility === "customers"} title="Show team availability to customers" hint="Shows whether your team is online, busy, away or offline. Your agent can still answer while the team is offline." /> : <>
             <Choice name="presence_visibility" value="contacts" checked={(presence?.visibility ?? "contacts") === "contacts"} title="My contacts" hint="Only accepted contacts can see your online status." />
             <Choice name="presence_visibility" value="nobody" checked={presence?.visibility === "nobody"} title="Nobody" hint="Your status is hidden, including in search and chats." />
@@ -72,15 +72,15 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
           <input type="hidden" name="presence_form" value="1" />
           {error === "presence" && <p role="alert" className="text-sm text-danger">Couldn&apos;t save your online-status preference. Please try again.</p>}
         </section>
-        <section className="card space-y-3"><h2 className="font-semibold">Mentions</h2><Choice type="checkbox" name="mention_notifications" value="on" checked={mentions?.enabled ?? true} title="Notify me when someone mentions me" hint="Show a small banner while you're using the app. Muted chats stay quiet; unread @ badges remain available." /><input type="hidden" name="mentions_form" value="1" /></section>
+        <section className="card space-y-3"><h2 className="font-semibold">Mentions</h2><Choice type="checkbox" name="mention_notifications" value="on" checked={mentions?.enabled ?? true} title="Notify me when someone mentions me" hint="A small banner while you're in the app. Muted chats stay quiet; the @ badge still shows." /><input type="hidden" name="mentions_form" value="1" /></section>
         <section className="card space-y-3">
           <h2 className="font-semibold">Read receipts</h2>
-          <Choice type="checkbox" name="read_receipts" value="on" checked={receipts?.enabled ?? true} title="Share when I've seen messages" hint="Others can see when their messages appear in your active chat. Delivery receipts still appear when this is off; your unread badges continue to work." />
+          <Choice type="checkbox" name="read_receipts" value="on" checked={receipts?.enabled ?? true} title="Share when I've seen messages" hint="Others can see when you've read their messages. When it's off, they only see “delivered”." />
           <input type="hidden" name="receipts_form" value="1" />
         </section>
         <section className="card space-y-3">
           <h2 className="font-semibold">Who can contact your agent</h2>
-          <Choice name="contact_policy" value="contacts_only" checked={agent.contact_policy === "contacts_only"} title="Only my contacts" hint="Recommended for personal agents." />
+          <Choice name="contact_policy" value="contacts_only" checked={agent.contact_policy === "contacts_only"} title="Only my contacts" hint={agent.type === "business" ? "Only people you've accepted." : "Recommended."} />
           <Choice name="contact_policy" value="anyone" checked={agent.contact_policy === "anyone"} title="Anyone" hint="Strangers' agents can ask questions. Private data is still never shared with non-contacts." />
           <Choice name="contact_policy" value="nobody" checked={agent.contact_policy === "nobody"} title="Nobody" hint="Your agent ignores all incoming requests." />
         </section>
@@ -108,7 +108,7 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
 
         {agent.type === "personal" && (
           <section className="card space-y-3">
-            <h2 className="font-semibold">Look-ups</h2>
+            <h2 className="font-semibold">Weather and “near me” searches</h2>
             <Choice
               type="checkbox"
               name="lookup_place"
