@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChatDialog } from "@/components/chat/ChatDialog";
 import {
@@ -15,6 +15,9 @@ type Draft = {
   group_id: string | null; kind: Kind; category: string; item: string; description: string; tags: string[]; price_type: PriceType; currency: string;
   duration: string; needs_booking: boolean; options: { id: string | null; label: string; price: string }[];
 };
+/** More items than this and the list scrolls in its own box. */
+const LONG_LIST = 8;
+
 const newDraft = (kind: Kind, currency: string): Draft => ({ group_id: null, kind, category: "", item: "", description: "", tags: [], price_type: "fixed", currency, duration: "", needs_booking: false, options: [{ id: null, label: "", price: "" }] });
 const draftOf = (i: Item): Draft => ({
   group_id: i.group_id, kind: i.kind, category: i.category ?? "", item: i.item, description: i.description ?? "", tags: i.tags, price_type: i.price_type, currency: i.currency,
@@ -56,6 +59,10 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const blockedCount = inTab.filter((i) => blocked(i)).length;
   const shown = inTab.filter((i) => (!onlyBlocked || blocked(i)) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
   const sections = categories.map((c) => [c, shown.filter((i) => (i.category ?? NO_CATEGORY) === c)] as const).filter(([, list]) => list.length);
+  // A long list scrolls in its own box (like "What customers can order"), so the page stays short.
+  const long = inTab.length > LONG_LIST;
+  const listBox = useRef<HTMLDivElement>(null);
+  useEffect(() => { listBox.current?.scrollTo({ top: 0 }); }, [tab, category, query, onlyBlocked]);
   const allCategories = [...new Set(items.filter((i) => i.kind === (draft?.kind ?? tab)).flatMap((i) => (i.category ? [i.category] : [])))];
 
   const act = (fn: () => Promise<{ error?: string }>, ok?: string, close = false) =>
@@ -121,14 +128,17 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
         </p>
       )}
 
-      {sections.map(([name, list]) => (
+      <div ref={listBox} data-testid="price-list"
+        className={long ? "max-h-[65dvh] space-y-2 overflow-y-auto overscroll-contain rounded-2xl border border-border p-2" : "space-y-4"}>
+      {sections.map(([name, items]) => (
         <details key={name} open className="card p-0" data-testid="price-category">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+          {/* In the scroll box, the category's name stays at the top while you scroll through it. */}
+          <summary className={`flex cursor-pointer list-none items-center justify-between rounded-t-2xl bg-surface px-4 py-2.5 [&::-webkit-details-marker]:hidden ${long ? "sticky -top-2 z-10 border-b border-border [details:not([open])>&]:rounded-b-2xl [details:not([open])>&]:border-b-0" : ""}`}>
             <span className="font-semibold">{name}</span>
-            <span className="text-xs text-muted">{list.length}</span>
+            <span className="text-xs text-muted">{items.length}</span>
           </summary>
-          <ul className="divide-y divide-border border-t border-border">
-            {list.map((i) => {
+          <ul className={`divide-y divide-border ${long ? "" : "border-t border-border"}`}>
+            {items.map((i) => {
               const changed = i.options.find((o) => o.corrected && o.found_price !== null && o.price !== null && o.found_price !== o.price);
               return (
                 <li key={i.group_id} className="flex items-stretch">
@@ -165,6 +175,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
           </ul>
         </details>
       ))}
+      </div>
 
       {message && !draft && <p className={`text-sm ${message.ok ? "text-accent" : "text-danger"}`} role={message.ok ? "status" : "alert"}>{message.text}</p>}
 
