@@ -11,9 +11,10 @@ const every = (windows: [string, string][]): Hours => Object.fromEntries(DAYS.ma
 export const WEEKDAYS_9_TO_5: Hours = Object.fromEntries(DAYS.map((d) => [d, d === "sat" || d === "sun" ? [] : [["09:00", "17:00"]]]));
 
 /** Quick fills for the whole week: they set the days below, for the owner to adjust before saving. */
-const PRESETS: { label: string; fill: (hours: Hours) => Hours | null }[] = [
+const PRESETS: { label: string; title?: string; fill: (hours: Hours) => Hours | null }[] = [
   { label: "Weekdays 9am–5pm", fill: () => WEEKDAYS_9_TO_5 },
   { label: "Open 24/7", fill: () => every([ALL_DAY]) },
+  { label: "All evenings", title: "Every day, 6pm–11pm", fill: () => every([["18:00", "23:00"]]) },
   // The first open day's hours, on every day (null when no day is open yet).
   { label: "Same every day", fill: (hours) => { const first = DAYS.map((d) => hours[d] ?? []).find((w) => w.length); return first ? every(first) : null; } },
   { label: "Clear all", fill: () => ({}) },
@@ -33,7 +34,7 @@ export function HoursEditor({ hours, onChange, testId, disabled = false, presets
           {PRESETS.map((p) => {
             const filled = p.fill(hours);
             return (
-              <button key={p.label} type="button" className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs hover:border-accent/60 hover:bg-accent-soft disabled:opacity-40"
+              <button key={p.label} type="button" title={p.title} className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs hover:border-accent/60 hover:bg-accent-soft disabled:opacity-40"
                 disabled={disabled || !filled} onClick={() => filled && onChange(filled)}>{p.label}</button>
             );
           })}
