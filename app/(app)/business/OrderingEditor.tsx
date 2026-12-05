@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { DAYS, parseAreas, type Hours } from "@/lib/ordering/catalog";
 import { HoursEditor } from "@/components/business/HoursEditor";
@@ -9,7 +9,7 @@ import { PauseOrders } from "@/components/business/PauseOrders";
 import { DeviceAlerts } from "@/components/alerts/DeviceAlerts";
 import { SectionLink } from "@/components/SectionLink";
 import { NOTICE_CHOICES, suggestedNotice } from "@/lib/ordering/eta";
-import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setOrderableAction, suggestDistrictsAction } from "./ordering-actions";
+import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setMenuAction, suggestDistrictsAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
 type Settings = {
@@ -65,7 +65,6 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
   const [pending, start] = useTransition();
   const [form, setForm] = useState(settings);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [query, setQuery] = useState("");
   const symbol = settings.currency === "GBP" ? "£" : settings.currency === "EUR" ? "€" : settings.currency === "USD" ? "$" : `${settings.currency} `;
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -107,16 +106,17 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
   const missing = [!steps.payments && "connect Stripe", !steps.menu && "choose what customers can order", !steps.how && "set up pickup or delivery"].filter(Boolean) as string[];
   const ready = !missing.length;
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((i) => !q || `${i.name} ${i.category ?? ""}`.toLowerCase().includes(q));
-  }, [items, query]);
-  const byCategory = useMemo(() => {
-    const groups = new Map<string, OrderingItem[]>();
-    for (const i of shown) groups.set(i.category ?? "Other", [...(groups.get(i.category ?? "Other") ?? []), i]);
-    return [...groups];
-  }, [shown]);
-  const canChoose = shown.filter((i) => !i.reason && !i.orderable).map((i) => i.group_id);
+  // Everything, or only the items chosen (in Prices): saved straight away.
+  const chooseMenu = (menu: Settings["menu"]) => {
+    set("menu", menu);
+    run(() => setMenuAction(menu), () => (menu === "all" ? "Saved: customers can order everything with a fixed price." : "Saved: tick what customers can order in Prices."), () => set("menu", settings.menu));
+  };
+  // "Choose items in Prices": opens Prices, ready to tick (Prices listens for this link).
+  const chooseInPrices = (e: React.MouseEvent) => {
+    e.preventDefault();
+    window.history.replaceState(null, "", "#choose-orderable");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
 
   const connectStripe = () =>
     start(async () => {
@@ -164,43 +164,23 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
 
       <Step n={2} done={steps.menu} title="What customers can order" summary={form.menu === "all" ? `Everything with a fixed price · ${orderable} ${orderable === 1 ? "item" : "items"}` : `Only the items you choose · ${chosen} of ${orderable}`}>
         <div className="space-y-2 pl-10 text-sm">
-          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "all"} onChange={() => set("menu", "all")} data-testid="menu-all" /><span>Everything in your Prices<span className="block text-xs text-muted">Everything with a fixed price. Items you add later are included automatically.</span></span></label>
-          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "some"} onChange={() => set("menu", "some")} data-testid="menu-some" /><span>Only the items I choose</span></label>
+          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "all"} disabled={pending} onChange={() => chooseMenu("all")} data-testid="menu-all" /><span>Everything in your Prices<span className="block text-xs text-muted">Everything with a fixed price. Items you add later are included automatically.</span></span></label>
+          <label className="flex items-start gap-2"><input type="radio" name="menu" className="mt-1" checked={form.menu === "some"} disabled={pending} onChange={() => chooseMenu("some")} data-testid="menu-some" /><span>Only the items I choose</span></label>
           {!items.length && <p className="text-xs text-muted">Add your products and services in <Link href="/business/prices" className="text-accent underline">Prices</Link> first.</p>}
           {/* Every item that can be ordered is chosen: "everything" does the same, and includes new items too. */}
           {form.menu === "some" && orderable > 0 && chosen >= orderable && (
             <p className="rounded-xl bg-accent-soft px-3 py-2 text-xs" data-testid="menu-nudge">
               You&apos;ve chosen everything that can be ordered.{" "}
-              <button type="button" className="font-medium text-accent underline" onClick={() => set("menu", "all")}>Switch to &ldquo;Everything in your Prices&rdquo;</button>{" "}
-              so new items are included automatically{settings.enabled ? ", then Save changes" : ""}.
+              <button type="button" className="font-medium text-accent underline" disabled={pending} onClick={() => chooseMenu("all")}>Switch to &ldquo;Everything in your Prices&rdquo;</button>{" "}
+              so new items are included automatically.
             </p>
           )}
+          {/* The items are ticked in Prices: one list for everything you sell. */}
           {form.menu === "some" && items.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="text-xs text-accent hover:underline disabled:opacity-40" disabled={pending || !canChoose.length} onClick={() => run(() => setOrderableAction(canChoose, true), (r) => `Added ${canChoose.length - (r.skipped ?? 0)}.`)}>Choose all{query ? " shown" : ""}</button>
-                <button type="button" className="text-xs text-muted hover:underline disabled:opacity-40" disabled={pending || !chosen} onClick={() => run(() => setOrderableAction(items.filter((i) => i.orderable).map((i) => i.group_id), false), () => "Cleared.")}>Clear all</button>
-                {items.length > 8 && <input className="input ml-auto w-auto min-w-0 flex-1 py-1 text-sm sm:max-w-56" placeholder="Search" aria-label="Search items" value={query} onChange={(e) => setQuery(e.target.value)} />}
-              </div>
-              <ul className="max-h-80 space-y-3 overflow-y-auto rounded-xl border border-border p-3">
-                {byCategory.map(([category, list]) => (
-                  <li key={category}>
-                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{category}</p>
-                    <ul className="space-y-1">
-                      {list.map((i) => (
-                        <li key={i.group_id}>
-                          <label className={`flex items-start gap-2 text-sm ${i.reason ? "text-muted" : ""}`} title={i.reason ?? undefined} data-testid="orderable-item">
-                            <input type="checkbox" className="mt-1" checked={i.orderable} disabled={pending || (!!i.reason && !i.orderable)}
-                              onChange={(e) => run(() => setOrderableAction([i.group_id], e.target.checked), () => (e.target.checked ? `${i.name} can be ordered.` : `${i.name} can't be ordered now.`))} />
-                            <span className="min-w-0 flex-1">{i.name} <span className="text-xs text-muted">· {i.price}</span>{i.reason && <span className="block text-xs">{i.reason}</span>}</span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <p className="pl-6" data-testid="menu-chosen">
+              <b>{chosen} of {orderable}</b> {orderable === 1 ? "item" : "items"} chosen ·{" "}
+              <a href="#choose-orderable" className="font-medium text-accent hover:underline" onClick={chooseInPrices} data-testid="choose-in-prices">Choose items in Prices ›</a>
+            </p>
           )}
           {items.length > orderable && <p className="text-xs text-muted">{items.length - orderable} {items.length - orderable === 1 ? "item can't" : "items can't"} be ordered (no fixed price, or hidden). Fix them in <SectionLink id="prices-facilities" className="text-accent underline">Prices</SectionLink>.</p>}
         </div>

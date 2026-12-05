@@ -89,6 +89,7 @@ export type Item = {
   /** Every option added by the business (nothing read from a document). */ added: boolean;
   source_label: string | null; read_at: string | null; visibility: string;
   /** Sold out until this moment (null when it isn't). */ sold_out_until: string | null;
+  /** Chosen for "Only the items I choose" in Orders. */ orderable: boolean;
 };
 
 /** Rows → items (options in the order saved: smallest price first). */
@@ -107,6 +108,7 @@ export function groupItems(rows: PriceRow[]): Item[] {
       hidden: options.every((o) => o.hidden), corrected: options.some((o) => o.corrected), added: options.every((o) => o.added),
       source_label: read?.source_label ?? null, read_at: read?.read_at ?? null, visibility: options.some((o) => o.visibility === "public") ? "public" : "customers",
       sold_out_until: options.map((o) => o.sold_out_until ?? null).filter((t): t is string => Boolean(t)).sort().at(-1) ?? null,
+      orderable: options.some((o) => Boolean(o.orderable)),
     };
   }).sort((a, b) => (a.category ?? "~").localeCompare(b.category ?? "~") || a.item.localeCompare(b.item));
 }
