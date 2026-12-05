@@ -34,10 +34,19 @@ function CantOrder({ reason }: { reason: string }) {
 }
 
 /** A number in the order strip that shows just those items (tap again for all). */
-function StripFilter({ on, onClick, testId, children }: { on: boolean; onClick: () => void; testId: string; children: React.ReactNode }) {
+const PILL_TONE = {
+  ok: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  muted: "border-border text-muted",
+  warn: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+} as const;
+
+/** One of the order strip's numbers: an icon and a colour for what it means; tap to show just those items. */
+function StripFilter({ on, onClick, testId, tone, icon, count, children }: { on: boolean; onClick: () => void; testId: string; tone: keyof typeof PILL_TONE; icon: string; count: number; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} data-testid={testId}
-      className={`rounded-full border px-2 py-0.5 ${on ? "border-accent bg-accent-soft font-medium text-foreground" : "border-border hover:bg-accent-soft"}`}>{children}</button>
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition hover:brightness-110 ${PILL_TONE[tone]} ${on ? "ring-1 ring-current" : ""}`}>
+      <span aria-hidden>{icon}</span><b className="font-semibold">{count}</b> {children}
+    </button>
   );
 }
 
@@ -58,7 +67,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const counts = { product: items.filter((i) => i.kind === "product").length, service: items.filter((i) => i.kind === "service").length };
   const [tab, setTab] = useState<Kind>(counts.product || !counts.service ? "product" : "service");
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<"left" | "blocked" | null>(null);
+  const [show, setShow] = useState<"on" | "left" | "blocked" | null>(null);
   const orders = Boolean(ordering?.enabled);
   // Why an item can't be ordered: shown whenever the order strip is (taking orders, or choosing items).
   const blocked = (i: Item) => (orders || ordering?.menu === "some" ? orderableReason(i) : null);
@@ -76,7 +85,7 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
   const inTab = items.filter((i) => i.kind === tab);
   const categories = [...new Set(inTab.map((i) => i.category ?? NO_CATEGORY))];
   const q = query.trim().toLowerCase();
-  const shown = inTab.filter((i) => (show !== "blocked" || orderableReason(i)) && (show !== "left" || (!isOn(i) && !orderableReason(i))) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
+  const shown = inTab.filter((i) => (show !== "on" || (!orderableReason(i) && (ordering?.menu !== "some" || isOn(i)))) && (show !== "blocked" || orderableReason(i)) && (show !== "left" || (!isOn(i) && !orderableReason(i))) && (!category || (i.category ?? NO_CATEGORY) === category) && (!q || `${i.item} ${i.category ?? ""} ${i.tags.join(" ")} ${i.options.map((o) => o.label ?? "").join(" ")}`.toLowerCase().includes(q)));
   const sections = categories.map((c) => [c, shown.filter((i) => (i.category ?? NO_CATEGORY) === c)] as const).filter(([, list]) => list.length);
   // A long list scrolls in its own box, so the page stays short.
   const long = inTab.length > LONG_LIST;
@@ -198,10 +207,10 @@ export function PricesEditor({ prices, ordering }: { prices: PriceRow[]; /** Whe
             )}
           </div>
           {/* Three numbers that add up to the tab's total; the last two show just those items. */}
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted" data-testid="order-counts">
-            <span><b className="text-foreground">{onMenu}</b> can be ordered</span>
-            {choosable && leftOut > 0 && <>·<StripFilter on={show === "left"} onClick={() => setShow(show === "left" ? null : "left")} testId="show-left-out">{leftOut} left out</StripFilter></>}
-            {cantOrder > 0 && <>·<StripFilter on={show === "blocked"} onClick={() => setShow(show === "blocked" ? null : "blocked")} testId="show-cant-order">{cantOrder} can&apos;t be ordered ({whyNot})</StripFilter></>}
+          <p className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="order-counts">
+            <StripFilter tone="ok" icon="✓" count={onMenu} on={show === "on"} onClick={() => setShow(show === "on" ? null : "on")} testId="show-on-menu">can be ordered</StripFilter>
+            {choosable && leftOut > 0 && <StripFilter tone="muted" icon="–" count={leftOut} on={show === "left"} onClick={() => setShow(show === "left" ? null : "left")} testId="show-left-out">left out</StripFilter>}
+            {cantOrder > 0 && <StripFilter tone="warn" icon="⚠" count={cantOrder} on={show === "blocked"} onClick={() => setShow(show === "blocked" ? null : "blocked")} testId="show-cant-order">can&apos;t be ordered ({whyNot})</StripFilter>}
           </p>
         </div>
       )}
