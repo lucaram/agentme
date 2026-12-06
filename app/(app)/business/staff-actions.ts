@@ -11,6 +11,7 @@ import { publicationWarning, staffControls } from "@/lib/business/staff-controls
 import { env } from "@/lib/env";
 import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 import { tellOwner } from "@/lib/requests/notify";
+import { needsFaceId } from "@/lib/signin/face-id";
 import { removedNote } from "@/lib/business/departure";
 
 type Result = { error?: string; link?: string };
@@ -24,6 +25,9 @@ export async function searchBusinessStaff(query: string): Promise<{ hits: StaffS
 const update = () => { revalidatePath("/business"); revalidatePath("/chats", "layout"); };
 export async function inviteBusinessStaff(target: string, role: string, existing?: string): Promise<Result> {
   await requireBusinessPermission("staff");
+  // Who can act for the business: Face ID first.
+  const need = await needsFaceId();
+  if (need) return need;
   const parsed = z.object({ target: z.string().trim().max(60), role: z.enum(["manager", "staff"]), existing: z.uuid().optional() }).refine((value) => Boolean(value.existing) || /^@[a-z0-9_]{3,20}$/i.test(value.target)).safeParse({ target, role, existing });
   if (!parsed.success) return { error: "Select a person and choose a role." };
   const token = randomBytes(32).toString("base64url"); const digest = createHash("sha256").update(token).digest("hex");
@@ -37,6 +41,8 @@ export async function cancelBusinessStaffInvite(id: string): Promise<Result> {
 }
 export async function changeBusinessStaff(id: string, role: string, transfer = false): Promise<Result> {
   await requireBusinessPermission("staff");
+  const need = await needsFaceId();
+  if (need) return need;
   if (!z.uuid().safeParse(id).success || !["owner", "manager", "staff", "remove"].includes(role)) return { error: "Choose a valid person and role." };
   const { user, agent } = await requireAgent();
   // Removed by someone else: they're told in their own (personal) My Agent, which stays theirs after access ends.

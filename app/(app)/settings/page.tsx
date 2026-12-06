@@ -19,6 +19,8 @@ import { passkeysOf } from "@/lib/passkeys/webauthn";
 import { devicesOf } from "@/lib/signin/device-requests";
 import { currentDeviceKey } from "@/lib/signin/device-cookie";
 import { DevicesList } from "@/components/signin/DevicesList";
+import { AppLockToggle } from "@/components/signin/AppLockToggle";
+import { appLockOn } from "@/lib/signin/face-id";
 
 const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts can reach your agent", anyone: "Anyone can reach your agent", nobody: "Nobody can reach your agent" };
 const add = (text: string) => <span className="text-accent">＋ {text}</span>;
@@ -53,7 +55,7 @@ export default async function SettingsPage() {
   // Devices you're signed in on (your own, not a business you're working as).
   const person = user.actorId ?? user.id;
   const showDevices = !agent.guest && !user.isAnonymous && !user.working && !managedBusiness;
-  const [devices, thisDevice] = showDevices ? await Promise.all([devicesOf(person), currentDeviceKey()]) : [[], null];
+  const [devices, thisDevice, lockOn, hasFaceId] = showDevices ? await Promise.all([devicesOf(person), currentDeviceKey(), appLockOn(person), passkeysOf(person).then((p) => p.length > 0)]) : [[], null, false, false];
   const here = devices.find((d) => d.id === thisDevice);
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
@@ -131,6 +133,7 @@ export default async function SettingsPage() {
               {r.fold === "devices" ? (
                 <>
                   <p className="text-xs text-muted">Each device signs in with its own key. To add one, choose &ldquo;Use a device you&apos;re already signed in on&rdquo; there, then approve it here.</p>
+                  <AppLockToggle on={lockOn} canUse={hasFaceId} />
                   <DevicesList devices={devices} current={thisDevice} />
                 </>
               ) : r.fold === "orders" ? (

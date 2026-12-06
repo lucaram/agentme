@@ -9,6 +9,7 @@ import { PauseOrders } from "@/components/business/PauseOrders";
 import { DeviceAlerts } from "@/components/alerts/DeviceAlerts";
 import { SectionLink } from "@/components/SectionLink";
 import { NOTICE_CHOICES, suggestedNotice } from "@/lib/ordering/eta";
+import { withFaceId } from "@/lib/client/face-id";
 import { connectStripeAction, disconnectStripeAction, saveOrderingAction, setMenuAction, suggestDistrictsAction } from "./ordering-actions";
 
 export type OrderingItem = { group_id: string; name: string; category: string | null; price: string; orderable: boolean; reason: string | null };
@@ -121,7 +122,7 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
   const connectStripe = () =>
     start(async () => {
       setMessage(null);
-      const r = await connectStripeAction();
+      const r = await withFaceId(() => connectStripeAction());
       if (r.error || !r.url) return setMessage({ ok: false, text: r.error ?? "Couldn't reach Stripe just now." });
       window.location.assign(r.url);
     });
@@ -154,7 +155,7 @@ export function OrderingEditor({ settings, items, payments, opening, pausedUntil
             <button type="button" className="self-center text-xs text-muted underline hover:text-foreground" disabled={pending} data-testid="disconnect-stripe"
               onClick={() => {
                 if (!window.confirm("Disconnect Stripe from AGENTME?\n\nYour agent will stop taking orders. Past payments and refunds stay in your Stripe account. You can reconnect any time, with the same account.")) return;
-                run(() => disconnectStripeAction(), () => "Stripe is disconnected. Your agent has stopped taking orders.");
+                run(() => withFaceId(() => disconnectStripeAction()), () => "Stripe is disconnected. Your agent has stopped taking orders.");
               }}>
               Disconnect Stripe
             </button>

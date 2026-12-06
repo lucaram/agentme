@@ -19,6 +19,8 @@ import { PresenceProvider } from "@/components/presence/PresenceProvider";
 import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard";
 import { NotificationProvider } from "@/components/notifications/NotificationProvider";
 import { MakeDeviceKey } from "@/components/signin/MakeDeviceKey";
+import { AppLock } from "@/components/signin/AppLock";
+import { appLocked } from "@/lib/signin/face-id";
 import { DeviceApprovals } from "@/components/signin/DeviceApprovals";
 import { pendingRequests } from "@/lib/signin/device-requests";
 
@@ -33,6 +35,8 @@ const NAV = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, agent } = await requireAgent();
+  // The app lock (optional): until Face ID in this session, only the lock screen is sent, not the app.
+  if (!user.isAnonymous && (await appLocked(user.actorId ?? user.id))) return <AppLock name={agent.display_name} signOut={signOut} />;
   const supabase = await createClient();
   // A new device asking to sign in to this person (approved here with its number and Face ID).
   const approving = !agent.guest && !user.isAnonymous && !user.working;

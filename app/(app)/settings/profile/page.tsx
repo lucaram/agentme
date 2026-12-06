@@ -2,6 +2,7 @@ import { requireAgent } from "@/lib/auth";
 import { deleteAccount, saveSettings } from "../../actions";
 import { SaveAccount } from "../SaveAccount";
 import { AvatarChoice } from "./AvatarChoice";
+import { DeleteAccountForm } from "./DeleteAccountForm";
 import { avatarsFor } from "@/lib/avatars";
 import { NameField } from "@/components/NameField";
 import { MIN_NAME, maxNameFor } from "@/lib/social/limits";
@@ -66,11 +67,9 @@ export default async function ProfileSettingsPage({ searchParams }: PageProps<"/
             ` The ${ownedBusinesses.length === 1 ? "business" : `${ownedBusinesses.length} businesses`} you added (and only you manage) ${ownedBusinesses.length === 1 ? "is" : "are"} deleted too.`}
           {managedBusiness && " This deletes only the business; your personal account stays and you're switched back to it."}
         </p>
-        <form action={deleteAccount} className="flex flex-wrap gap-2">
-          <input className="input max-w-xs" name="confirm" placeholder={`Type ${agent.handle} to confirm`} aria-label="Confirm handle" />
-          <button className="btn-danger">Delete everything</button>
-        </form>
+        <DeleteAccountForm action={deleteAccount} handle={agent.handle} />
         {error === "confirm" && <p className="text-sm text-danger">Type your handle exactly to confirm.</p>}
+        {error === "face-id" && <p className="text-sm text-danger">Confirm it&apos;s you with Face ID to delete your account.</p>}
       </section>}
     </div>
   );

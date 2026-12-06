@@ -7,6 +7,7 @@ import { getAgentForUser } from "@/lib/data/agents";
 import { describeRetry, hit } from "@/lib/limits";
 import { beginApprove, denyRequest, finishApprove } from "@/lib/signin/device-requests";
 import { revokeDeviceKey } from "@/lib/signin/device-login";
+import { needsFaceId } from "@/lib/signin/face-id";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -54,6 +55,8 @@ export async function denyRequestAction(requestId: string): Promise<{ ok: true }
 export async function removeDeviceAction(keyId: string): Promise<{ ok: true } | Err> {
   const who = await person();
   if ("error" in who) return who;
+  const need = await needsFaceId();
+  if (need) return need;
   if (!(await revokeDeviceKey(who.personId, keyId))) return { error: "That device was already removed." };
   await (await createClient()).auth.signOut({ scope: "others" });
   revalidatePath("/settings");

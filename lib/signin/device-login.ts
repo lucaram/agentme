@@ -6,6 +6,7 @@ import {
   type AuthenticationResponseJSON, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON, type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
+import { decodeJwt } from "jose";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient } from "@/lib/supabase/admin";
 import { MAX_PASSKEYS, passkeysOf, relyingParty } from "@/lib/passkeys/webauthn";
@@ -31,7 +32,7 @@ export const NOT_CHECKED = "Your device's answer couldn't be checked. Please try
 export type NewDevice = { jwk: unknown; signature: string; label: string };
 const Uuid = z.uuid();
 /** What a one-time challenge is for (auth_challenges.purpose). */
-export type ChallengePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "approve-device";
+export type ChallengePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "approve-device" | "step-up";
 
 // ---------------------------------------------------------------- one-time challenges
 
@@ -254,7 +255,7 @@ export async function finishLink(userId: string, input: { challengeId: unknown; 
  * for the account (nothing is emailed) and `client` exchanges it for a session (cookies, on the server).
  * Only for confirmed emails: signing in this way would otherwise confirm an email nobody has proved.
  */
-export async function startSession(userId: string, client: { auth: SupabaseClient["auth"] }): Promise<{ ok: true } | Err> {
+export async function startSession(userId: string, client: { auth: SupabaseClient["auth"] }): Promise<{ ok: true; sessionId: string | null } | Err> {
   const db = adminClient();
   const { data } = await db.auth.admin.getUserById(userId);
   const user = data?.user;
@@ -264,5 +265,7 @@ export async function startSession(userId: string, client: { auth: SupabaseClien
   if (error || !link?.properties?.hashed_token) return { error: "Couldn't sign you in. Please try again." };
   const { data: session, error: verifyError } = await client.auth.verifyOtp({ type: "magiclink", token_hash: link.properties.hashed_token });
   if (verifyError || session.user?.id !== userId) return { error: "Couldn't sign you in. Please try again." };
-  return { ok: true };
+  // Which session this is (Face ID checks and the app lock are per session).
+  const sessionId = session.session ? decodeJwt(session.session.access_token).session_id : null;
+  return { ok: true, sessionId: typeof sessionId === "string" ? sessionId : null };
 }
