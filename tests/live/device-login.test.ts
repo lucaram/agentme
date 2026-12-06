@@ -90,7 +90,7 @@ describe.skipIf(!dbUp)("starting the session", () => {
   it("a device-key account gets a session for itself (nothing is emailed)", async () => {
     const userId = await newUser();
     const supabase = client();
-    expect(await startSession(userId, supabase)).toEqual({ ok: true, sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(await startSession(userId, supabase)).toEqual({ ok: true, sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/), accessToken: expect.any(String) });
     expect((await supabase.auth.getUser()).data.user?.id).toBe(userId);
   });
 

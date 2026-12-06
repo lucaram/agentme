@@ -64,10 +64,12 @@ export async function registerPasskey(userId: string, response: RegistrationResp
   }
   if (!verified.verified || !verified.registrationInfo) return { error: "Your device's answer couldn't be checked. Please try again." };
   await spendChallenge(open.id);
-  const { credential } = verified.registrationInfo;
+  const { credential, credentialDeviceType, credentialBackedUp } = verified.registrationInfo;
   const { error } = await adminClient().from("passkeys").insert({
     user_id: userId, credential_id: credential.id, public_key: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter,
     transports: credential.transports ?? [], name: name.trim().slice(0, 60) || "Passkey",
+    // Whether it's backed up (synced by Apple, Google, Microsoft or a password manager): Settings → Devices says.
+    device_type: credentialDeviceType, backed_up: credentialBackedUp,
   });
   if (error) return { error: error.code === "23505" ? "That passkey is already set up." : "Couldn't save your passkey. Please try again." };
   return {};

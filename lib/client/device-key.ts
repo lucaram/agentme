@@ -12,27 +12,49 @@ export type StoredKey = { id: string; userId: string; handle: string | null; nam
 export type NewDeviceKey = { privateKey: CryptoKey; jwk: { kty: string; crv: string; x: string; y: string } };
 
 const DB = "agentme-device", STORE = "keys";
+/** A recovery under way (its own database: its key isn't a sign-in key yet, so it's never "Continue as"). */
+const RECOVERY_DB = "agentme-recovery", RECOVERY_STORE = "recoveries";
 
-function open(): Promise<IDBDatabase> {
+function open(name = DB, store = STORE): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "id" });
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath: "id" });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open();
+async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>, name = DB, storeName = STORE): Promise<T> {
+  const db = await open(name, storeName);
   try {
     return await new Promise<T>((resolve, reject) => {
-      const request = work(db.transaction(STORE, mode).objectStore(STORE));
+      const request = work(db.transaction(storeName, mode).objectStore(storeName));
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
   } finally {
     db.close();
   }
+}
+
+export type PendingRecovery = { id: string; claimNonce: string; handle: string; privateKey: CryptoKey; jwk: NewDeviceKey["jwk"]; createdAt: number };
+
+/** The recovery this device started, with its key (kept until it's finished or has ended). */
+export async function keepRecovery(recovery: Omit<PendingRecovery, "createdAt">) {
+  try { await run("readwrite", (s) => s.put({ ...recovery, createdAt: Date.now() } satisfies PendingRecovery), RECOVERY_DB, RECOVERY_STORE); } catch { /* no storage */ }
+}
+
+export async function pendingRecovery(): Promise<PendingRecovery | null> {
+  try {
+    const all = (await run("readonly", (s) => s.getAll(), RECOVERY_DB, RECOVERY_STORE)) as PendingRecovery[];
+    return all.sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function forgetRecovery(id: string) {
+  try { await run("readwrite", (s) => s.delete(id), RECOVERY_DB, RECOVERY_STORE); } catch { /* already gone */ }
 }
 
 /** The keys kept on this device, newest first. */
@@ -77,7 +99,7 @@ export async function newDeviceKey(): Promise<NewDeviceKey | null> {
 }
 
 /** What a device signs (the same text the server checks: lib/signin/device-crypto.ts). */
-export const deviceMessage = (purpose: "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "device-claim", challenge: string) => `AGENTME ${purpose}\n${window.location.origin}\n${challenge}`;
+export const deviceMessage = (purpose: "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "device-claim" | "recovery-request" | "recovery-code" | "recovery-finish", challenge: string) => `AGENTME ${purpose}\n${window.location.origin}\n${challenge}`;
 
 /** Signs `message` with the key: the raw r‖s signature, base64url. */
 export async function signWith(privateKey: CryptoKey, message: string): Promise<string> {
