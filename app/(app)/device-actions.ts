@@ -7,7 +7,7 @@ import { getAgentForUser } from "@/lib/data/agents";
 import { describeRetry, hit } from "@/lib/limits";
 import { beginApprove, denyRequest, finishApprove } from "@/lib/signin/device-requests";
 import { revokeDeviceKey } from "@/lib/signin/device-login";
-import { needsFaceId } from "@/lib/signin/face-id";
+import { firstFaceIdBlocked, needsFaceId } from "@/lib/signin/face-id";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -24,15 +24,22 @@ async function person(): Promise<Err | { personId: string }> {
   return limit.allowed ? { personId } : { error: `Too many tries. Please wait ${describeRetry(limit.retryAfterSeconds)}.` };
 }
 
-export async function beginApproveAction(requestId: string) {
+/** Approving asks for Face ID; on an account without it yet, setting it up here needs a fresh password sign-in. */
+async function approver(): Promise<Err | { personId: string }> {
   const who = await person();
+  if ("error" in who) return who;
+  return (await firstFaceIdBlocked()) ?? who;
+}
+
+export async function beginApproveAction(requestId: string) {
+  const who = await approver();
   if ("error" in who) return who;
   const agent = await getAgentForUser(who.personId);
   return beginApprove(who.personId, agent ? `@${agent.handle}` : "AGENTME", requestId);
 }
 
 export async function finishApproveAction(input: { challengeId: string; response: AuthenticationResponseJSON | RegistrationResponseJSON; number: string }) {
-  const who = await person();
+  const who = await approver();
   if ("error" in who) return who;
   const result = await finishApprove(who.personId, input);
   revalidatePath("/settings");

@@ -7,11 +7,11 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { admin, dbUp } from "./env";
 import { DEVICE_LOGIN_DOMAIN } from "@/lib/signin/emails";
 
-const session = vi.hoisted(() => ({ sessionId: "", userId: "" }));
+const session = vi.hoisted(() => ({ sessionId: "", userId: "", amr: [] as { method: string; timestamp: number }[] }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getClaims: async () => ({ data: { claims: { session_id: session.sessionId, sub: session.userId } } }) } }),
+  createClient: async () => ({ auth: { getClaims: async () => ({ data: { claims: { session_id: session.sessionId, sub: session.userId, amr: session.amr } } }) } }),
 }));
-const { APP_LOCK_IDLE_MS, FACE_ID_WINDOW_MS, appLocked, beginStepUp, finishStepUp, needsFaceId, recordFaceId, setAppLock } = await import("@/lib/signin/face-id");
+const { APP_LOCK_IDLE_MS, FACE_ID_WINDOW_MS, FIRST_FACE_ID_WINDOW_MS, SIGN_IN_AGAIN, appLocked, beginStepUp, finishStepUp, firstFaceIdBlocked, needsFaceId, recordFaceId, setAppLock } = await import("@/lib/signin/face-id");
 
 const made: string[] = [];
 const person = async (opts: { passkey?: boolean } = {}) => {
@@ -22,7 +22,11 @@ const person = async (opts: { passkey?: boolean } = {}) => {
   if (opts.passkey !== false) await admin().from("passkeys").insert({ user_id: id, credential_id: `cred-${crypto.randomUUID()}`, public_key: "A".repeat(40), name: "Test passkey" });
   return id;
 };
-const signedInAs = (userId: string) => { session.userId = userId; session.sessionId = crypto.randomUUID(); return session.sessionId; };
+const signedInAs = (userId: string, method = "otp", msAgo = 0) => {
+  session.userId = userId; session.sessionId = crypto.randomUUID();
+  session.amr = [{ method, timestamp: Math.floor((Date.now() - msAgo) / 1000) }];
+  return session.sessionId;
+};
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 afterAll(async () => { for (const id of made) await admin().auth.admin.deleteUser(id); });
@@ -59,6 +63,23 @@ describe.skipIf(!dbUp)("Face ID for important changes", () => {
     if ("error" in begun) throw new Error(begun.error);
     signedInAs(userId);
     expect(await finishStepUp({ challengeId: begun.challengeId, response: {} as never })).toMatchObject({ error: expect.stringMatching(/too long/) });
+  });
+});
+
+describe.skipIf(!dbUp)("setting up the first Face ID", () => {
+  it("only just after signing in with the password", async () => {
+    const userId = await person({ passkey: false });
+    signedInAs(userId, "password", 60_000);
+    expect(await firstFaceIdBlocked()).toBeNull();
+    signedInAs(userId, "password", FIRST_FACE_ID_WINDOW_MS + 60_000); // an old session (an unattended laptop)
+    expect(await firstFaceIdBlocked()).toEqual({ error: SIGN_IN_AGAIN });
+    signedInAs(userId, "otp"); // a fresh session without the password (e.g. switching to a business)
+    expect(await firstFaceIdBlocked()).toEqual({ error: SIGN_IN_AGAIN });
+  });
+
+  it("with Face ID already set up, that's asked instead (not the password)", async () => {
+    signedInAs(await person(), "otp", FIRST_FACE_ID_WINDOW_MS * 3);
+    expect(await firstFaceIdBlocked()).toBeNull();
   });
 });
 

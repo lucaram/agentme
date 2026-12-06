@@ -8,7 +8,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { describeRetry, hit } from "@/lib/limits";
 import { registerPasskey, registrationOptions } from "@/lib/passkeys/webauthn";
 import { buildCartMandate } from "@/lib/mandates/cart";
-import { needsFaceId } from "@/lib/signin/face-id";
+import { firstFaceIdBlocked, needsFaceId } from "@/lib/signin/face-id";
 import { approvalOptions, approveMandate, checkMandate, createMandate, spendMandate } from "@/lib/mandates/store";
 
 type Out = { error?: string };
@@ -33,9 +33,9 @@ const guard = async <T>(fn: () => Promise<T>): Promise<T | { error: string }> =>
 export async function passkeyOptionsAction(): Promise<PublicKeyCredentialCreationOptionsJSON | { error: string }> {
   return guard(async () => {
     const { user, agent } = await person();
-    // A new passkey can sign in to your account: Face ID with one you already have first.
-    // An important change: Face ID first (within the last few minutes).
-    const need = await needsFaceId();
+    // A new passkey can sign in to your account: Face ID with one you already have first (within the last
+    // few minutes); the very first one only just after signing in with your password.
+    const need = (await needsFaceId()) ?? (await firstFaceIdBlocked());
     if (need) return need;
     return registrationOptions(user.id, `@${agent.handle}`);
   });
@@ -44,8 +44,7 @@ export async function passkeyOptionsAction(): Promise<PublicKeyCredentialCreatio
 export async function savePasskeyAction(response: RegistrationResponseJSON, name: string): Promise<Out> {
   return guard(async () => {
     const { user } = await person();
-    // An important change: Face ID first (within the last few minutes).
-    const need = await needsFaceId();
+    const need = (await needsFaceId()) ?? (await firstFaceIdBlocked());
     if (need) return need;
     const result = await registerPasskey(user.id, response, name);
     if (!result.error) revalidatePath("/settings/passkeys");
@@ -60,6 +59,11 @@ export async function removePasskeyAction(id: string): Promise<Out> {
     const need = await needsFaceId();
     if (need) return need;
     if (!z.uuid().safeParse(id).success) return { error: "Not found." };
+    // Without a password there'd be no way to set Face ID up again (see firstFaceIdBlocked).
+    if (!user.signInEmail) {
+      const { count } = await adminClient().from("passkeys").select("id", { count: "exact", head: true }).eq("user_id", user.id);
+      if ((count ?? 0) <= 1) return { error: "This is your only passkey. Add another one before removing it." };
+    }
     await adminClient().from("passkeys").delete().eq("id", id).eq("user_id", user.id);
     revalidatePath("/settings/passkeys");
     return {};

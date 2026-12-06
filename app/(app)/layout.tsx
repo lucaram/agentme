@@ -20,7 +20,7 @@ import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard
 import { NotificationProvider } from "@/components/notifications/NotificationProvider";
 import { MakeDeviceKey } from "@/components/signin/MakeDeviceKey";
 import { AppLock } from "@/components/signin/AppLock";
-import { appLocked } from "@/lib/signin/face-id";
+import { appLocked, firstFaceIdBlocked } from "@/lib/signin/face-id";
 import { DeviceApprovals } from "@/components/signin/DeviceApprovals";
 import { pendingRequests } from "@/lib/signin/device-requests";
 
@@ -40,11 +40,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const supabase = await createClient();
   // A new device asking to sign in to this person (approved here with its number and Face ID).
   const approving = !agent.guest && !user.isAnonymous && !user.working;
-  const [notifications, { data: setup }, { data: site }, deviceRequests] = await Promise.all([
+  // "Sign in faster on this device": offered only when it can work (a first Face ID needs a fresh password sign-in).
+  const linkable = approving && Boolean(user.emailConfirmed);
+  const [notifications, { data: setup }, { data: site }, deviceRequests, linkBlocked] = await Promise.all([
     identityNotificationState(user, agent),
     supabase.from("onboarding_state").select("dismissed_at").eq("user_id", user.id).maybeSingle(),
     agent.type === "business" ? supabase.from("business_sites").select("live_at").eq("agent_id", agent.id).maybeSingle() : Promise.resolve({ data: null }),
     approving ? pendingRequests(user.actorId ?? user.id) : Promise.resolve([]),
+    linkable ? firstFaceIdBlocked() : Promise.resolve(null),
   ]);
   const identities = notifications.accounts.map((account) => ({ ...account, badge: account.notifications.total }));
   const actions = notifications.accounts.find((account) => account.current)!.notifications;
@@ -78,7 +81,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       <DeviceApprovals requests={deviceRequests} />
       {/* Once per device: "Make this device your key" (sign in without a password from then on). */}
-      <MakeDeviceKey personId={user.actorId ?? user.id} eligible={!agent.guest && !user.isAnonymous && !user.working && Boolean(user.emailConfirmed)} handle={user.working ? null : agent.handle} name={user.working ? null : agent.display_name} />
+      <MakeDeviceKey personId={user.actorId ?? user.id} eligible={linkable && !linkBlocked} handle={user.working ? null : agent.handle} name={user.working ? null : agent.display_name} />
       {agent.guest && (
         <p className="mx-4 mt-3 rounded-xl bg-accent-soft px-3 py-2 text-sm" data-testid="guest-banner">
           You&apos;re here as a guest.{" "}

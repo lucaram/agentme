@@ -52,6 +52,33 @@ export async function needsFaceId(): Promise<FaceIdNeeded | null> {
   return fresh ? null : NEEDED;
 }
 
+/** The database checks it too (staff changes are database functions); its refusal becomes the same request. */
+export const faceIdRefused = (message: string): FaceIdNeeded | null => (message === NEEDED.error ? NEEDED : null);
+
+/** How soon after signing in with a password the first Face ID can be set up. */
+export const FIRST_FACE_ID_WINDOW_MS = 10 * 60_000;
+export const SIGN_IN_AGAIN = "To set up Face ID, log out and sign in again with your password first.";
+
+/**
+ * Setting up the first Face ID on an account that has none (email and password accounts): only just after
+ * signing in with the password. Otherwise anyone who merely finds the account open (an unattended laptop, a
+ * stolen session) could make their own passkey the one that guards it, and lock its owner out. With Face ID
+ * already set up, that Face ID is asked instead (by the flow itself, or by needsFaceId).
+ */
+export async function firstFaceIdBlocked(): Promise<{ error: string } | null> {
+  const { data } = await (await createClient()).auth.getClaims();
+  const claims = data?.claims as { sub?: unknown; amr?: unknown } | undefined;
+  if (!claims || !Uuid.safeParse(claims.sub).success) return { error: "Please sign in again." };
+  if ((await passkeysOf(String(claims.sub))).length) return null;
+  return passwordJustNow(claims.amr) ? null : { error: SIGN_IN_AGAIN };
+}
+
+/** The token's sign-in methods (Supabase keeps each with its time, across refreshes): a password, recently. */
+function passwordJustNow(amr: unknown) {
+  return Array.isArray(amr) && amr.some((entry: { method?: unknown; timestamp?: unknown } | null) =>
+    entry?.method === "password" && typeof entry.timestamp === "number" && Date.now() - entry.timestamp * 1000 < FIRST_FACE_ID_WINDOW_MS);
+}
+
 /** Face ID with one of your passkeys, for this session. */
 export async function beginStepUp(): Promise<{ challengeId: string; options: PublicKeyCredentialRequestOptionsJSON } | Err> {
   const session = await currentSession();
