@@ -8,6 +8,8 @@ import { safeNext } from "@/lib/next-path";
 import { getAgentForUser } from "@/lib/data/agents";
 import { registerAccountEmail } from "@/lib/people/matching";
 import { forgetPerson } from "@/lib/identities";
+import { takeDeviceKey } from "@/lib/signin/device-cookie";
+import { revokeDeviceKey } from "@/lib/signin/device-login";
 
 export type AuthState = { error?: string } | undefined;
 
@@ -48,7 +50,11 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
 
 export async function signOut() {
   const supabase = await createClient();
+  // Logging out forgets this device: the key it signed in with stops working (only if it's this person's own).
+  const [{ data }, keyId] = await Promise.all([supabase.auth.getUser(), takeDeviceKey()]);
+  const forgot = data.user && keyId && (await revokeDeviceKey(data.user.id, keyId)) ? keyId : null;
   await supabase.auth.signOut({ scope: "local" });
   await forgetPerson();
-  redirect("/login");
+  // The browser deletes the forgotten key; any other account's key here waits for "Continue as …".
+  redirect(`/login?signed-out=1${forgot ? `&forgot=${forgot}` : ""}`);
 }

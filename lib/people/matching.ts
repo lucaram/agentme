@@ -4,6 +4,7 @@ import type { AgentRow } from "@/lib/data/agents";
 import { hit, describeRetry } from "@/lib/limits";
 import { codeHash, identifierHash, newCode, sameHash } from "./crypto";
 import { maskEmail, maskPhone, normaliseEmail, normalisePhone, type Identifier } from "./normalise";
+import { realEmail } from "@/lib/signin/emails";
 import { sendSms } from "./sms";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -23,7 +24,7 @@ async function saveIdentifier(agentId: string, id: Identifier) {
 
 /** The account email counts only once Supabase Auth has confirmed it. */
 export async function registerAccountEmail(agentId: string, user: { email: string | null; emailConfirmed: boolean }) {
-  const email = user.email && user.emailConfirmed ? normaliseEmail(user.email) : null;
+  const email = realEmail(user.email) && user.emailConfirmed ? normaliseEmail(user.email!) : null;
   if (email) await saveIdentifier(agentId, { kind: "email", value: email });
 }
 

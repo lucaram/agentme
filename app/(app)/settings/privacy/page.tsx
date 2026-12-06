@@ -133,7 +133,7 @@ export default async function PrivacySettingsPage({ searchParams }: PageProps<"/
             <p className="hint">People who have your email or number in their contacts can find you on AGENTME. Your details are never shown to them.</p>
           </div>
           <DiscoverableToggle initial={agent.discoverable} />
-          <p className="text-sm">✉️ {user.email && user.emailConfirmed ? `${maskEmail(user.email)} ✓` : "Your email isn't verified yet."}</p>
+          <p className="text-sm">✉️ {user.email && user.emailConfirmed ? `${maskEmail(user.email)} ✓` : user.email ? "Your email isn't verified yet." : "No email on this account."}</p>
           <PhoneVerify current={phone} />
         </section>
       )}

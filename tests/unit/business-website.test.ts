@@ -141,6 +141,11 @@ describe("paste your website: what changed, and who owns it", () => {
     expect(verifiesByEmail("luca@x.co.uk", "co.uk")).toBe(false);
     expect(verifiesByEmail("luca@nottrattoria.co.uk", "trattoria.co.uk")).toBe(false);
     expect(verifiesByEmail(null, "trattoria.co.uk")).toBe(false);
+    // AGENTME's own domains: accounts get server-made addresses there, which prove nothing.
+    expect(verifiesByEmail("0c5e4c7e-1d2a-4f0b-9f6e-3a2b1c0d9e8f@device.agentme.app", "agentme.app")).toBe(false);
+    expect(verifiesByEmail("0c5e4c7e-1d2a-4f0b-9f6e-3a2b1c0d9e8f@device.agentme.app", "device.agentme.app")).toBe(false);
+    expect(verifiesByEmail("business+x@business.agentme.app", "business.agentme.app")).toBe(false);
+    expect(verifiesByEmail("luca@agentme.app", "agentme.app")).toBe(false);
   });
 
   it("verifies by the meta tag on the homepage (either attribute order)", () => {
