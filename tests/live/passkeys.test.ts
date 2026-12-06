@@ -11,6 +11,8 @@ import { SoftAuthenticator } from "../helpers/soft-authenticator";
 const auth = vi.hoisted(() => ({ agentId: "" }));
 vi.mock("@/lib/auth", () => ({ requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id, businessRole: null } }; } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Face ID for important changes has its own tests (face-id.test.ts): here it was just confirmed.
+vi.mock("@/lib/signin/face-id", () => ({ needsFaceId: async () => null, firstFaceIdBlocked: async () => null }));
 
 describe.skipIf(!dbUp)("passkeys and signed approvals (live)", () => {
   let f: Awaited<ReturnType<typeof planBusinessFixture>>;

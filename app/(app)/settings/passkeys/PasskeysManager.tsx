@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { LocalTime } from "@/components/LocalTime";
+import { withFaceId } from "@/lib/client/face-id";
 import { passkeyOptionsAction, removePasskeyAction, savePasskeyAction, testApprovalAction, testApprovalOptionsAction } from "./actions";
 
 type Key = { id: string; name: string; created_at: string; last_used_at: string | null };
@@ -25,7 +26,7 @@ export function PasskeysManager({ keys }: { keys: Key[] }) {
   const add = () =>
     start(async () => {
       setMessage(null);
-      const options = await passkeyOptionsAction();
+      const options = await withFaceId(() => passkeyOptionsAction());
       if ("error" in options) return say(false, options.error);
       let response;
       try {
@@ -33,7 +34,7 @@ export function PasskeysManager({ keys }: { keys: Key[] }) {
       } catch (error) {
         return say(false, deviceError(error));
       }
-      const saved = await savePasskeyAction(response, name || "This device");
+      const saved = await withFaceId(() => savePasskeyAction(response, name || "This device"));
       if (saved.error) return say(false, saved.error);
       setName("");
       say(true, "Passkey added. You'll use it to approve orders.");
@@ -70,7 +71,7 @@ export function PasskeysManager({ keys }: { keys: Key[] }) {
                 <span className="block text-xs text-muted">Added <LocalTime iso={k.created_at} />{k.last_used_at ? <> · last used <LocalTime iso={k.last_used_at} /></> : " · not used yet"}</span>
               </span>
               <button type="button" className="rounded-lg px-2 py-1 text-muted hover:bg-accent-soft hover:text-danger disabled:opacity-40" aria-label={`Remove ${k.name}`} title="Remove" disabled={pending}
-                onClick={() => { if (confirm(`Remove "${k.name}"? You won't be able to approve orders with it.`)) start(async () => { const r = await removePasskeyAction(k.id); if (r.error) say(false, r.error); else router.refresh(); }); }}>
+                onClick={() => { if (confirm(`Remove "${k.name}"? You won't be able to approve orders with it.`)) start(async () => { const r = await withFaceId(() => removePasskeyAction(k.id)); if (r.error) say(false, r.error); else router.refresh(); }); }}>
                 ✕
               </button>
             </li>

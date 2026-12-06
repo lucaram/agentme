@@ -15,6 +15,7 @@ import { ipTrustFromEnv, trustedClientIp } from "@/lib/a2a/client-ip";
 import { realEmail } from "@/lib/signin/emails";
 import { deviceLabel } from "@/lib/signin/device-crypto";
 import { rememberDeviceKey } from "@/lib/signin/device-cookie";
+import { firstFaceIdBlocked, recordFaceId } from "@/lib/signin/face-id";
 import {
   beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
@@ -43,9 +44,11 @@ const thisDevice = async () => deviceLabel((await headers()).get("user-agent"));
 const namedHere = async (device: NewDevice): Promise<NewDevice> => ({ ...device, label: await thisDevice() });
 
 /** After any sign-in: a fresh person (no business switched into), their email matchable, their look restored. */
-async function signedIn(userId: string, keyId: string | null): Promise<SignedIn | Err> {
+async function signedIn(userId: string, keyId: string | null, withFaceId = false): Promise<SignedIn | Err> {
   const started = await startSession(userId, await createClient());
   if ("error" in started) return started;
+  // Signed in with Face ID: that counts for important changes and the app lock, for a few minutes.
+  if (withFaceId && started.sessionId) await recordFaceId(started.sessionId, userId);
   await forgetPerson();
   const [agent, { data }] = await Promise.all([getAgentForUser(userId), adminClient().auth.admin.getUserById(userId)]);
   if (agent) await registerAccountEmail(agent.id, { email: realEmail(data.user?.email), emailConfirmed: Boolean(data.user?.email_confirmed_at) });
@@ -68,7 +71,7 @@ export async function beginSignupAction() {
 export async function finishSignupAction(input: { challengeId: string; registration: RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
   try {
     const made = await finishSignup({ ...input, device: await namedHere(input.device) });
-    return "error" in made ? made : await signedIn(made.userId, made.keyId);
+    return "error" in made ? made : await signedIn(made.userId, made.keyId, true);
   } catch (e) { return failed(e); }
 }
 
@@ -100,7 +103,7 @@ export async function beginPasskeyLoginAction() {
 export async function finishPasskeyLoginAction(input: { challengeId: string; response: AuthenticationResponseJSON; device?: NewDevice }): Promise<SignedIn | Err> {
   try {
     const checked = await finishPasskeyLogin({ ...input, device: input.device && (await namedHere(input.device)) });
-    return "error" in checked ? checked : await signedIn(checked.userId, checked.keyId);
+    return "error" in checked ? checked : await signedIn(checked.userId, checked.keyId, true);
   } catch (e) { return failed(e); }
 }
 
@@ -121,6 +124,9 @@ async function signedInPerson(): Promise<Err | { personId: string }> {
 export async function beginLinkAction() {
   const who = await signedInPerson();
   if ("error" in who) return who;
+  // With Face ID already set up, this flow asks for it; the very first only just after a password sign-in.
+  const first = await firstFaceIdBlocked();
+  if (first) return first;
   try {
     const agent = await getAgentForUser(who.personId);
     return { ...(await beginLink(who.personId, agent ? `@${agent.handle}` : "AGENTME")), label: await thisDevice() };
@@ -130,6 +136,8 @@ export async function beginLinkAction() {
 export async function finishLinkAction(input: { challengeId: string; response: AuthenticationResponseJSON | RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
   const who = await signedInPerson();
   if ("error" in who) return who;
+  const first = await firstFaceIdBlocked();
+  if (first) return first;
   try {
     const linked = await finishLink(who.personId, { ...input, device: await namedHere(input.device) });
     if ("error" in linked) return linked;

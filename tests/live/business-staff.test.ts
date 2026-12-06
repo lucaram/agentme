@@ -156,4 +156,24 @@ describe.skipIf(!dbUp)("business staff workspaces", () => {
     expect((await manager.rpc("workspace_context")).data).toMatchObject({ user_id: null });
     expect((await f.owner.rpc("workspace_context")).data).toMatchObject({ role: "owner" });
   });
+  it("asks for Face ID in the database too, so calling the functions directly doesn't skip it", async () => {
+    const { session_id: sessionId, sub: userId } = (await f.owner.auth.getClaims()).data!.claims as { session_id: string; sub: string };
+    const passkey = await f.db.from("passkeys").insert({ user_id: userId, credential_id: `cred-${crypto.randomUUID()}`, public_key: "A".repeat(40), name: "Test passkey" }).select("id").single();
+    expect(passkey.error).toBeNull();
+    const change = () => f.owner.rpc("change_business_member", { p_user: crypto.randomUUID(), p_role: "staff" });
+    const invite = () => f.owner.rpc("issue_business_invite", { p_target: "@nobody_here", p_role: "staff", p_digest: hash("face-id") });
+    try {
+      expect((await change()).error?.message).toBe("Confirm it's you with Face ID.");
+      expect((await invite()).error?.message).toBe("Confirm it's you with Face ID.");
+      expect((await f.owner.rpc("face_id_fresh" as never)).error).toBeTruthy(); // not callable by people
+      await f.db.from("face_id_checks").insert({ session_id: sessionId, user_id: userId });
+      expect((await change()).error?.message).toBe("Member unavailable"); // past Face ID, on to the usual checks
+      expect((await invite()).error?.message).not.toMatch(/Face ID/);
+      await f.db.from("face_id_checks").update({ verified_at: new Date(Date.now() - 6 * 60_000).toISOString() }).eq("session_id", sessionId);
+      expect((await change()).error?.message).toBe("Confirm it's you with Face ID.");
+    } finally {
+      await f.db.from("passkeys").delete().eq("id", passkey.data!.id);
+      await f.db.from("face_id_checks").delete().eq("session_id", sessionId);
+    }
+  });
 });

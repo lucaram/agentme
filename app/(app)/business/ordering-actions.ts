@@ -14,6 +14,7 @@ import { disconnectStripe } from "@/lib/payments/disconnect";
 import { addressPostcode } from "@/lib/ordering/delivery";
 import { nearbyDistricts } from "@/lib/ordering/nearby";
 import { publicBusinessDetails } from "@/lib/business/details";
+import { needsFaceId } from "@/lib/signin/face-id";
 import { describeRetry, hit } from "@/lib/limits";
 
 type Out = { error?: string };
@@ -138,6 +139,9 @@ export async function setMenuAction(menu: "all" | "some"): Promise<Out> {
 export async function connectStripeAction(): Promise<Out & { url?: string }> {
   const owner = await requireOwner();
   if ("error" in owner) return owner;
+  // Where the business's money goes: Face ID first.
+  const need = await needsFaceId();
+  if (need) return need;
   const { agent } = owner;
   if (!paymentsConfigured()) return { error: "Payments aren't available on this AGENTME yet." };
   const limit = await hit("stripeLinksPerAgent", agent.id);
@@ -165,6 +169,8 @@ export async function suggestDistrictsAction(): Promise<{ districts?: string[]; 
 export async function disconnectStripeAction(): Promise<Out> {
   const owner = await requireOwner();
   if ("error" in owner) return owner;
+  const need = await needsFaceId();
+  if (need) return need;
   const { agent } = owner;
   const result = await disconnectStripe(agent.id, "business");
   revalidatePath("/business");

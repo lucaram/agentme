@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LocalTime } from "@/components/LocalTime";
+import { withFaceId } from "@/lib/client/face-id";
 import { removeDeviceAction } from "@/app/(app)/device-actions";
 
 type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
@@ -15,7 +16,7 @@ export function DevicesList({ devices, current }: { devices: Device[]; current: 
   const remove = (device: Device) => {
     if (!window.confirm(`Remove ${device.label}?\n\nIt's signed out at once, and can sign in again only with Face ID or your approval. Your other devices sign back in by themselves.`)) return;
     start(async () => {
-      const result = await removeDeviceAction(device.id);
+      const result = await withFaceId(() => removeDeviceAction(device.id));
       setMessage("error" in result ? { ok: false, text: result.error } : { ok: true, text: `${device.label} was removed.` });
       router.refresh();
     });

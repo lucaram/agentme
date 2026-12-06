@@ -537,6 +537,16 @@ isOneToOne: true
                   Insert: { user_id: string; revision?: number }
                   Update: { revision?: number }
                   Relationships: []
+                },"face_id_checks": {
+                  Row: { session_id: string; user_id: string; verified_at: string; active_at: string }
+                  Insert: { session_id: string; user_id: string; verified_at?: string; active_at?: string }
+                  Update: { verified_at?: string; active_at?: string }
+                  Relationships: []
+                },"security_preferences": {
+                  Row: { user_id: string; app_lock: boolean; updated_at: string }
+                  Insert: { user_id: string; app_lock?: boolean; updated_at?: string }
+                  Update: { app_lock?: boolean; updated_at?: string }
+                  Relationships: []
                 },"auth_challenges": {
                   Row: { id: string; purpose: string; challenge: string; user_id: string | null; data: Json; expires_at: string; used_at: string | null; created_at: string }
                   Insert: { id?: string; purpose: string; challenge: string; user_id?: string | null; data?: Json; expires_at: string; used_at?: string | null; created_at?: string }

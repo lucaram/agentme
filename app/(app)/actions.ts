@@ -55,6 +55,7 @@ import { answerProfileUpdate, answerSuggestion, offerProfileUpdates } from "@/li
 import { answerBusinessSuggestion } from "@/lib/agents/ask-business";
 import { resolveReply } from "@/lib/social/quote-server";
 import { quoteContext } from "@/lib/social/quote";
+import { needsFaceId } from "@/lib/signin/face-id";
 import { businessesOnlyOwnedBy, forgetPerson, realPerson, signInAs } from "@/lib/identities";
 
 const Id = z.uuid();
@@ -596,6 +597,8 @@ export async function saveSettings(form: FormData) {
 export async function deleteAccount(form: FormData) {
   const { user, agent } = await guardBusinessPermission("ownership");
   if (String(form.get("confirm") ?? "").trim().toLowerCase() !== agent.handle) redirect("/settings/profile?error=confirm");
+  // Deleting everything: Face ID first (the form asks for it before sending).
+  if (await needsFaceId()) redirect("/settings/profile?error=face-id");
   const person = await realPerson(user, agent);
   const db = adminClient();
   const removeLogin = async (userId: string) => {

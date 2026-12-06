@@ -12,6 +12,8 @@ import { planBusinessFixture } from "../fixtures/plan-business";
 const auth = vi.hoisted(() => ({ agentId: "", role: "owner" }));
 vi.mock("@/lib/auth", () => ({ requireAgent: async () => { const { getAgentById } = await import("@/lib/data/agents"); const agent = await getAgentById(auth.agentId); if (!agent) throw new Error("Not signed in"); return { agent, user: { id: agent.owner_id, businessRole: auth.role } }; } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Face ID for important changes has its own tests (face-id.test.ts): here it was just confirmed.
+vi.mock("@/lib/signin/face-id", () => ({ needsFaceId: async () => null }));
 
 const SECRET = "whsec_test_agentme_disconnect";
 
