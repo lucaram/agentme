@@ -78,4 +78,27 @@ describe("changing your avatar", () => {
     const { BUSINESS_AVATARS, avatarsFor } = await import("@/lib/avatars");
     expect(avatarsFor("business", "🦊")).toEqual(["🦊", ...BUSINESS_AVATARS]);
   });
+
+  it("presets are drawn from their bundled 3D picture (the same on every device); anything else stays text", async () => {
+    const { presetImage } = await import("@/lib/profile/avatar");
+    expect(presetImage("🦊")).toBe("/avatars/1f98a.webp");
+    expect(presetImage("🛠️")).toBe("/avatars/1f6e0.webp"); // with or without the variation selector
+    expect(presetImage("🛠")).toBe("/avatars/1f6e0.webp");
+    expect(presetImage("🧑‍💻")).toBe("/avatars/1f9d1-200d-1f4bb.webp");
+    expect(presetImage("🦖")).toBeNull();
+    expect(presetImage("/api/avatars/00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(presetImage(null)).toBeNull();
+  });
+
+  it("every preset, in every list, has its picture (run scripts/fluent-avatars.mjs after changing a list)", async () => {
+    const { existsSync } = await import("node:fs");
+    const { AVATARS, BUSINESS_AVATARS } = await import("@/lib/avatars");
+    const { GROUP_AVATARS, COMMUNITY_AVATARS } = await import("@/lib/social/shared");
+    const { presetImage } = await import("@/lib/profile/avatar");
+    for (const emoji of [...AVATARS, ...BUSINESS_AVATARS, ...GROUP_AVATARS, ...COMMUNITY_AVATARS, "🤖", "👤"]) {
+      const picture = presetImage(emoji);
+      expect(picture, emoji).not.toBeNull();
+      expect(existsSync(`public${picture}`), emoji).toBe(true);
+    }
+  });
 });

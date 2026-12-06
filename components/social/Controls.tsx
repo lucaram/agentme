@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ShareLink } from "@/app/(app)/contacts/ShareLink";
 import { ContactSearch } from "./ContactSearch";
 import { AutoGrowTextarea } from "@/components/AutoGrowTextarea";
+import { Avatar } from "@/components/Avatar";
 
 type Out = { error?: string } | undefined | void;
 
@@ -23,8 +24,9 @@ export function AvatarPicker({ options, initial }: { options: string[]; initial?
             aria-checked={value === a}
             onClick={() => setValue(a)}
             className={`rounded-xl px-2 py-1 text-2xl ${value === a ? "bg-accent-soft ring-2 ring-accent" : ""}`}
+            aria-label={`Picture ${a}`}
           >
-            {a}
+            <Avatar value={a} />
           </button>
         ))}
       </div>
