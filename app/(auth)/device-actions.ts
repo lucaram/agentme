@@ -17,8 +17,9 @@ import { deviceLabel } from "@/lib/signin/device-crypto";
 import { rememberDeviceKey } from "@/lib/signin/device-cookie";
 import { firstFaceIdBlocked, recordFaceId } from "@/lib/signin/face-id";
 import {
-  beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
+  beginFaceId, beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, revokeDeviceKey, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
+import { DEVICE_LOGIN_DOMAIN } from "@/lib/signin/emails";
 import { claimDeviceRequest, createDeviceRequest, requestChallenge, requestStatus } from "@/lib/signin/device-requests";
 import { beginFinishRecovery, enterRecoveryCode, finishRecovery, recoveryChallenge, recoveryStatus, startRecovery } from "@/lib/signin/recovery";
 
@@ -178,6 +179,53 @@ export async function claimDeviceRequestAction(input: { requestId: string; signa
   try {
     const claimed = await claimDeviceRequest(input);
     return "error" in claimed ? claimed : await signedIn(claimed.userId, claimed.keyId);
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- a guest keeps their account, with Face ID
+
+/**
+ * The guest signed in here (their own guest agent): only they can save their own account. Usually an anonymous
+ * account; sometimes a full one that joined a plan as a guest before choosing a name (it has Face ID already).
+ */
+async function signedInGuest(): Promise<Err | { userId: string; handle: string; anonymous: boolean }> {
+  const user = await requireUser();
+  const agent = await getAgentForUser(user.id);
+  if (!agent?.guest || agent.owner_id !== user.id) return { error: "Your account is already saved." };
+  const limit = await hit("deviceLinksPerUser", user.id);
+  if (!limit.allowed) return { error: `Too many tries. Please wait ${describeRetry(limit.retryAfterSeconds)}.` };
+  return { userId: user.id, handle: agent.handle, anonymous: user.isAnonymous };
+}
+
+export async function beginSaveGuestAction() {
+  const who = await signedInGuest();
+  if ("error" in who) return who;
+  try { return { ...(await beginFaceId(who.userId, `@${who.handle}`, "link")), label: await thisDevice() }; } catch (e) { return failed(e); }
+}
+
+/** Face ID (a new passkey, or one they have) and this device's key; then the guest becomes an account like any made with Face ID. */
+export async function finishSaveGuestAction(input: { challengeId: string; response: AuthenticationResponseJSON | RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
+  const who = await signedInGuest();
+  if ("error" in who) return who;
+  try {
+    const db = adminClient();
+    const { data: before } = await db.from("passkeys").select("id").eq("user_id", who.userId);
+    const linked = await finishLink(who.userId, { ...input, device: await namedHere(input.device) });
+    if ("error" in linked) return linked;
+    if (who.anonymous) {
+      // An address only the server knows (no email, no password), as when signing up with Face ID.
+      const { error } = await db.auth.admin.updateUserById(who.userId, { email: `${who.userId}@${DEVICE_LOGIN_DOMAIN}`, email_confirm: true, user_metadata: { login: "device" } });
+      if (error) {
+        // Undone, so they can simply try again: the new passkey and this device's key.
+        const kept = (before ?? []).map((p) => p.id);
+        await db.from("passkeys").delete().eq("user_id", who.userId).not("id", "in", `(${kept.length ? kept.join(",") : "00000000-0000-0000-0000-000000000000"})`);
+        await revokeDeviceKey(who.userId, linked.keyId);
+        return { error: "Couldn't save your account. Please try again." };
+      }
+    }
+    await db.from("agents").update({ guest: false }).eq("owner_id", who.userId).eq("guest", true);
+    // A new session (the guest one says "anonymous"); the Face ID just now counts.
+    return await signedIn(who.userId, linked.keyId, true);
   } catch (e) { return failed(e); }
 }
 

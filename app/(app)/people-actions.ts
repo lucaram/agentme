@@ -6,9 +6,8 @@ import { z } from "zod";
 import { guardBusinessPermission } from "@/lib/business/access";
 const requireAgent = () => guardBusinessPermission("configure");
 import { adminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { getAgentByHandle, getAgentById } from "@/lib/data/agents";
-import { normaliseCountryCode, normaliseEmail } from "@/lib/people/normalise";
+import { normaliseCountryCode } from "@/lib/people/normalise";
 import { confirmPhone, registerAccountEmail, removePhone, startPhoneVerification } from "@/lib/people/matching";
 import { createContactList, discardContactList, listedAgentIds, type RawContact } from "@/lib/people/imports";
 import { sendContactRequest } from "@/lib/people/requests";
@@ -142,30 +141,6 @@ export async function revokeInviteAction(taskId: string): Promise<Out> {
   if (!z.uuid().safeParse(taskId).success) return { error: "Not found." };
   const result = await revokeInvites(taskId, user.id);
   return result.ok ? {} : { error: result.error };
-}
-
-// ------------------------------------------------------------- guests
-
-const SaveAccount = z.object({
-  email: z.string().transform((e) => normaliseEmail(e) ?? "").refine(Boolean, "Enter a valid email."),
-  password: z.string().min(8, "Use at least 8 characters."),
-});
-
-/** A guest keeps their account: adds an email and password (their plans, chats and contacts stay). */
-export async function saveGuestAccountAction(_prev: Out | undefined, form: FormData): Promise<Out> {
-  const { user, agent } = await requireAgent();
-  if (!agent.guest) return { error: "Your account is already saved." };
-  const parsed = SaveAccount.safeParse({ email: form.get("email"), password: form.get("password") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const supabase = await createClient();
-  // Supabase Auth applies the project's email-confirmation policy here.
-  const { error } = await supabase.auth.updateUser({ email: parsed.data.email });
-  if (error) return { error: error.message.includes("already") ? "That email already has an account. Log in with it instead." : error.message };
-  const { error: pwError } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (pwError) return { error: "Check your email to confirm it, then come back to set your password." };
-  await adminClient().from("agents").update({ guest: false }).eq("id", agent.id).eq("owner_id", user.id);
-  revalidatePath("/", "layout");
-  redirect("/settings/profile?saved=account");
 }
 
 // ------------------------------------------------------------- saved tips (ask around)

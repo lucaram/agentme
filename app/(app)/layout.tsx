@@ -23,6 +23,8 @@ import { AppLock } from "@/components/signin/AppLock";
 import { appLocked, firstFaceIdBlocked } from "@/lib/signin/face-id";
 import { recoveriesOf, recoveriesToHelp } from "@/lib/signin/recovery";
 import { RecoveryAlerts } from "@/components/signin/RecoveryAlerts";
+import { SetUpFaceId } from "@/components/signin/SetUpFaceId";
+import { mustSetUpFaceId } from "@/lib/signin/passwords";
 import { DeviceApprovals } from "@/components/signin/DeviceApprovals";
 import { pendingRequests } from "@/lib/signin/device-requests";
 
@@ -39,6 +41,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, agent } = await requireAgent();
   // The app lock (optional): until Face ID in this session, only the lock screen is sent, not the app.
   if (!user.isAnonymous && (await appLocked(user.actorId ?? user.id))) return <AppLock name={agent.display_name} signOut={signOut} />;
+  // Passwords are retired: signed in with one (one last time), Face ID comes before anything else.
+  if (!user.isAnonymous && !agent.guest && (await mustSetUpFaceId(user.actorId ?? user.id, user.signInEmail))) {
+    return <SetUpFaceId name={agent.display_name} fresh={!(await firstFaceIdBlocked())} signOut={signOut} />;
+  }
   const supabase = await createClient();
   // A new device asking to sign in to this person (approved here with its number and Face ID).
   const approving = !agent.guest && !user.isAnonymous && !user.working;

@@ -17,6 +17,13 @@ describe.skipIf(!dbUp)("account enforcement and private appeals", () => {
     const result = await client.auth.signInWithPassword({ email, password: f.password }); if (result.error) throw result.error;
     return client;
   };
+  /** A business's own login has no password (passwords are retired): a one-time link, as the app signs in. */
+  const signInByLink = async (email: string) => {
+    const client = createClient<Database>(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false } });
+    const { data: link, error } = await f.db.auth.admin.generateLink({ type: "magiclink", email }); if (error) throw error;
+    const result = await client.auth.verifyOtp({ type: "magiclink", token_hash: link.properties.hashed_token }); if (result.error) throw result.error;
+    return client;
+  };
   beforeAll(async () => {
     f = await planBusinessFixture();
     for (const [key, person] of Object.entries({ luca: f.luca, marco: f.marco, paul: f.paul, business: f.business })) clients[key] = await signIn(person.email);
@@ -133,7 +140,7 @@ describe.skipIf(!dbUp)("account enforcement and private appeals", () => {
     const user = made.data.user.id; extraUsers.push(user);
     const agent = await f.db.from("agents").insert({ owner_id: user, handle: `managed_${crypto.randomUUID().slice(0, 8)}`, display_name: "Co-owned business", type: "business" }).select("id").single(); expect(agent.error).toBeNull();
     await f.db.from("business_managers").insert([{ business_agent_id: agent.data!.id, user_id: f.marco.userId, role: "owner" }, { business_agent_id: agent.data!.id, user_id: f.luca.userId, role: "owner" }]);
-    const bad = await signIn(f.marco.email); const good = await signIn(f.luca.email); const unbound = await signIn(email);
+    const bad = await signIn(f.marco.email); const good = await signIn(f.luca.email); const unbound = await signInByLink(email);
     for (const [client, person] of [[bad, f.marco.userId], [good, f.luca.userId]] as const) {
       const token = (await client.auth.getSession()).data.session!.access_token; const sessionId = decodeJwt(token).session_id as string;
       expect((await f.db.from("business_work_sessions").insert({ session_id: sessionId, business_agent_id: agent.data!.id, person_user: person })).error).toBeNull();

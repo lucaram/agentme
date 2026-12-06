@@ -55,7 +55,7 @@ export async function createDeviceRequest(input: { handle: unknown; challengeId:
   const db = adminClient();
   // Approving needs Face ID on a device the person already uses.
   const { count: passkeys } = await db.from("passkeys").select("id", { count: "exact", head: true }).eq("user_id", userId);
-  if (!passkeys) return { error: "This account can't approve new devices yet. Log in with your email instead." };
+  if (!passkeys) return { error: "This account hasn't set up Face ID yet, so it can't approve new devices. Sign in with your email and password once more instead." };
   const { count: waiting } = await db.from("device_requests").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "pending").gt("expires_at", new Date().toISOString());
   if ((waiting ?? 0) >= MAX_PENDING) return { error: "Too many sign-in requests are waiting for this account. Please try again in a few minutes." };
   const number = String(randomInt(10, 100));
