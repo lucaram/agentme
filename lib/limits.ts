@@ -43,8 +43,10 @@ export const LIMITS = {
   signInsPerIp: { windowSeconds: 600, max: 60 },
   signInsAll: { windowSeconds: 60, max: 600 },
   signInsPerDeviceKey: { windowSeconds: 600, max: 30 },
-  /** "Make this device your key" (signed in already). */
+  /** "Make this device your key", approving a new device, removing one (signed in already). */
   deviceLinksPerUser: { windowSeconds: 600, max: 10 },
+  /** New devices asking to sign in to one account (each shows a prompt on that person's devices). */
+  deviceRequestsPerAccount: { windowSeconds: 3600, max: 10 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */
   ucpPerIp: { windowSeconds: 60, max: 60 },
   ucpPerBusiness: { windowSeconds: 60, max: 600 },

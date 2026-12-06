@@ -77,7 +77,7 @@ export async function newDeviceKey(): Promise<NewDeviceKey | null> {
 }
 
 /** What a device signs (the same text the server checks: lib/signin/device-crypto.ts). */
-export const deviceMessage = (purpose: "signup" | "device-login" | "passkey-login" | "link", challenge: string) => `AGENTME ${purpose}\n${window.location.origin}\n${challenge}`;
+export const deviceMessage = (purpose: "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "device-claim", challenge: string) => `AGENTME ${purpose}\n${window.location.origin}\n${challenge}`;
 
 /** Signs `message` with the key: the raw r‖s signature, base64url. */
 export async function signWith(privateKey: CryptoKey, message: string): Promise<string> {

@@ -19,6 +19,8 @@ import { PresenceProvider } from "@/components/presence/PresenceProvider";
 import { BusinessSessionGuard } from "@/components/business/BusinessSessionGuard";
 import { NotificationProvider } from "@/components/notifications/NotificationProvider";
 import { MakeDeviceKey } from "@/components/signin/MakeDeviceKey";
+import { DeviceApprovals } from "@/components/signin/DeviceApprovals";
+import { pendingRequests } from "@/lib/signin/device-requests";
 
 // Requests that need your answer live in My Agent; Find people is inside Contacts; Activity inside Settings.
 const NAV = [
@@ -32,10 +34,13 @@ const NAV = [
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, agent } = await requireAgent();
   const supabase = await createClient();
-  const [notifications, { data: setup }, { data: site }] = await Promise.all([
+  // A new device asking to sign in to this person (approved here with its number and Face ID).
+  const approving = !agent.guest && !user.isAnonymous && !user.working;
+  const [notifications, { data: setup }, { data: site }, deviceRequests] = await Promise.all([
     identityNotificationState(user, agent),
     supabase.from("onboarding_state").select("dismissed_at").eq("user_id", user.id).maybeSingle(),
     agent.type === "business" ? supabase.from("business_sites").select("live_at").eq("agent_id", agent.id).maybeSingle() : Promise.resolve({ data: null }),
+    approving ? pendingRequests(user.actorId ?? user.id) : Promise.resolve([]),
   ]);
   const identities = notifications.accounts.map((account) => ({ ...account, badge: account.notifications.total }));
   const actions = notifications.accounts.find((account) => account.current)!.notifications;
@@ -44,7 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <NotificationProvider key={`notifications-${user.actorId ?? user.id}-${user.id}`} initial={notifications}><PresenceProvider key={`presence-${user.id}`} userId={user.actorId ?? user.id} agentId={agent.id}><div data-app-shell className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
-      <RealtimeRefresh channel={`badges-${user.id}`} tables={["business_queue_versions", "inbox_items", "messages", "reports", "platform_cases", "platform_notifications", "platform_moderators", "platform_operators", "platform_evidence_requests", "platform_account_appeals", "account_access_versions"]} />
+      <RealtimeRefresh channel={`badges-${user.id}`} tables={["device_request_versions", "business_queue_versions", "inbox_items", "messages", "reports", "platform_cases", "platform_notifications", "platform_moderators", "platform_operators", "platform_evidence_requests", "platform_account_appeals", "account_access_versions"]} />
       <DeliveryTracker key={user.id} userId={user.id} />
       <BusinessSessionGuard actorId={user.actorId ?? user.id} userId={user.id} role={user.businessRole ?? null} />
       <MentionNotifications key={`mentions-${user.id}`} userId={user.id} />
@@ -67,6 +72,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           ))}
         </nav>
       </header>
+      <DeviceApprovals requests={deviceRequests} />
       {/* Once per device: "Make this device your key" (sign in without a password from then on). */}
       <MakeDeviceKey personId={user.actorId ?? user.id} eligible={!agent.guest && !user.isAnonymous && !user.working && Boolean(user.emailConfirmed)} handle={user.working ? null : agent.handle} name={user.working ? null : agent.display_name} />
       {agent.guest && (

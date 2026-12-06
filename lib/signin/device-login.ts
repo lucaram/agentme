@@ -23,17 +23,19 @@ const CHALLENGE_MS = 3 * 60_000;
 /** Devices one account can be signed in on at once (the least recently used one makes way). */
 export const MAX_DEVICE_KEYS = 20;
 
-type Err = { error: string };
-const TOO_SLOW = "That took too long. Please try again.";
-const NOT_CHECKED = "Your device's answer couldn't be checked. Please try again.";
+export type Err = { error: string };
+export const TOO_SLOW = "That took too long. Please try again.";
+export const NOT_CHECKED = "Your device's answer couldn't be checked. Please try again.";
 
 /** What a device sends with a new key: the public half, its signature over the challenge, and a name. */
 export type NewDevice = { jwk: unknown; signature: string; label: string };
 const Uuid = z.uuid();
+/** What a one-time challenge is for (auth_challenges.purpose). */
+export type ChallengePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "approve-device";
 
 // ---------------------------------------------------------------- one-time challenges
 
-async function newChallenge(purpose: DevicePurpose, opts: { challenge?: string; userId?: string; data?: Record<string, string> } = {}) {
+export async function newChallenge(purpose: ChallengePurpose, opts: { challenge?: string; userId?: string; data?: Record<string, string> } = {}) {
   const db = adminClient();
   // Old ones go as new ones come.
   await db.from("auth_challenges").delete().lt("expires_at", new Date(Date.now() - 3_600_000).toISOString());
@@ -46,7 +48,7 @@ async function newChallenge(purpose: DevicePurpose, opts: { challenge?: string; 
 }
 
 /** Uses a challenge up: only an unused, unexpired one for this purpose (and person). Atomic, so it works once. */
-async function spendChallenge(id: unknown, purpose: DevicePurpose, userId: string | null = null) {
+export async function spendChallenge(id: unknown, purpose: ChallengePurpose, userId: string | null = null) {
   if (!Uuid.safeParse(id).success) return null;
   const now = new Date().toISOString();
   let query = adminClient().from("auth_challenges").update({ used_at: now }).eq("id", String(id)).eq("purpose", purpose).is("used_at", null).gt("expires_at", now);
@@ -58,13 +60,13 @@ async function spendChallenge(id: unknown, purpose: DevicePurpose, userId: strin
 // ---------------------------------------------------------------- device keys
 
 /** A new device key is only taken with its own signature over this challenge (it really holds the private half). */
-function checkNewDevice(device: NewDevice | undefined, purpose: DevicePurpose, challenge: string): { jwk: DeviceJwk; label: string } | Err {
+export function checkNewDevice(device: NewDevice | undefined, purpose: DevicePurpose, challenge: string): { jwk: DeviceJwk; label: string } | Err {
   const jwk = DeviceJwk.safeParse(device?.jwk);
   if (!jwk.success || !verifyDeviceSignature(jwk.data, deviceMessage(purpose, relyingParty().origin, challenge), String(device?.signature ?? ""))) return { error: NOT_CHECKED };
   return { jwk: jwk.data, label: String(device?.label ?? "").trim().slice(0, 60) || "This device" };
 }
 
-async function saveDeviceKey(userId: string, device: { jwk: DeviceJwk; label: string }): Promise<{ keyId: string } | Err> {
+export async function saveDeviceKey(userId: string, device: { jwk: DeviceJwk; label: string }): Promise<{ keyId: string } | Err> {
   const db = adminClient();
   const { data: active } = await db.from("device_keys").select("id").eq("user_id", userId).is("revoked_at", null).order("last_used_at", { ascending: true, nullsFirst: true });
   // At the limit, the device used least recently makes way (it can sign in again with the passkey).
@@ -191,8 +193,11 @@ async function checkPasskey(userId: string | null, response: AuthenticationRespo
 
 // ---------------------------------------------------------------- making this device your key (signed in already)
 
-/** Face ID first: with one of your passkeys if you have one, or by making one now. */
-export async function beginLink(userId: string, userName: string): Promise<{ challengeId: string; kind: "authenticate" | "register"; options: PublicKeyCredentialRequestOptionsJSON | PublicKeyCredentialCreationOptionsJSON }> {
+/**
+ * Face ID for someone signed in: with one of their passkeys if they have one, or by making one now.
+ * The challenge is for one purpose (making this device your key, approving a new device) and this person.
+ */
+export async function beginFaceId(userId: string, userName: string, purpose: "link" | "approve-device", data: Record<string, string> = {}): Promise<{ challengeId: string; kind: "authenticate" | "register"; options: PublicKeyCredentialRequestOptionsJSON | PublicKeyCredentialCreationOptionsJSON }> {
   const { rpID, rpName } = relyingParty();
   const passkeys = await passkeysOf(userId);
   const kind = passkeys.length ? "authenticate" : "register";
@@ -202,34 +207,43 @@ export async function beginLink(userId: string, userName: string): Promise<{ cha
         rpName, rpID, userName, userDisplayName: userName, userID: isoBase64URL.toBuffer(isoBase64URL.fromUTF8String(userId)),
         attestationType: "none", authenticatorSelection: { residentKey: "required", userVerification: "required" },
       });
-  const challenge = await newChallenge("link", { userId, challenge: options.challenge, data: { kind } });
+  const challenge = await newChallenge(purpose, { userId, challenge: options.challenge, data: { ...data, kind } });
   return { challengeId: challenge.id, kind, options };
 }
+
+/** Checks that Face ID answer against its (already spent) challenge; a new passkey is kept. */
+export async function checkFaceId(userId: string, kind: string | undefined, response: AuthenticationResponseJSON | RegistrationResponseJSON, challenge: string, deviceName: string): Promise<{ ok: true } | Err> {
+  if (kind !== "register") {
+    const checked = await checkPasskey(userId, response as AuthenticationResponseJSON, challenge);
+    return "error" in checked ? checked : { ok: true };
+  }
+  if ((await passkeysOf(userId)).length >= MAX_PASSKEYS) return { error: `You can have up to ${MAX_PASSKEYS} passkeys.` };
+  const { rpID, origin } = relyingParty();
+  let info;
+  try {
+    const verified = await verifyRegistrationResponse({ response: response as RegistrationResponseJSON, expectedChallenge: challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
+    info = verified.verified ? verified.registrationInfo : undefined;
+  } catch { /* checked below */ }
+  if (!info) return { error: NOT_CHECKED };
+  const { credential } = info;
+  const { error } = await adminClient().from("passkeys").insert({
+    user_id: userId, credential_id: credential.id, public_key: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter,
+    transports: credential.transports ?? [], name: `Sign-in · ${deviceName}`.slice(0, 60), device_type: info.credentialDeviceType, backed_up: info.credentialBackedUp,
+  });
+  return error ? { error: error.code === "23505" ? "That passkey is already set up." : "Couldn't save your passkey. Please try again." } : { ok: true };
+}
+
+// ---------------------------------------------------------------- making this device your key (signed in already)
+
+export const beginLink = (userId: string, userName: string) => beginFaceId(userId, userName, "link");
 
 export async function finishLink(userId: string, input: { challengeId: unknown; response: AuthenticationResponseJSON | RegistrationResponseJSON; device: NewDevice }): Promise<{ keyId: string } | Err> {
   const open = await spendChallenge(input.challengeId, "link", userId);
   if (!open) return { error: TOO_SLOW };
   const device = checkNewDevice(input.device, "link", open.challenge);
   if ("error" in device) return device;
-  if (open.data?.kind === "register") {
-    if ((await passkeysOf(userId)).length >= MAX_PASSKEYS) return { error: `You can have up to ${MAX_PASSKEYS} passkeys.` };
-    const { rpID, origin } = relyingParty();
-    let info;
-    try {
-      const verified = await verifyRegistrationResponse({ response: input.response as RegistrationResponseJSON, expectedChallenge: open.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: true });
-      info = verified.verified ? verified.registrationInfo : undefined;
-    } catch { /* checked below */ }
-    if (!info) return { error: NOT_CHECKED };
-    const { credential } = info;
-    const { error } = await adminClient().from("passkeys").insert({
-      user_id: userId, credential_id: credential.id, public_key: isoBase64URL.fromBuffer(credential.publicKey), counter: credential.counter,
-      transports: credential.transports ?? [], name: `Sign-in · ${device.label}`.slice(0, 60), device_type: info.credentialDeviceType, backed_up: info.credentialBackedUp,
-    });
-    if (error) return { error: error.code === "23505" ? "That passkey is already set up." : "Couldn't save your passkey. Please try again." };
-  } else {
-    const checked = await checkPasskey(userId, input.response as AuthenticationResponseJSON, open.challenge);
-    if ("error" in checked) return checked;
-  }
+  const faceId = await checkFaceId(userId, open.data?.kind, input.response, open.challenge, device.label);
+  if ("error" in faceId) return faceId;
   return saveDeviceKey(userId, device);
 }
 
