@@ -6,6 +6,7 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { beginApproveAction, denyRequestAction, finishApproveAction } from "@/app/(app)/device-actions";
 import { unlockName } from "@/lib/client/device-key";
+import { LocalTime } from "@/components/LocalTime";
 
 const noChange = () => () => {};
 
@@ -71,6 +72,7 @@ export function DeviceApprovals({ requests }: { requests: Request[] }) {
           <form onSubmit={approve} className="space-y-4">
             <div>
               <h2 className="font-semibold">🔐 Sign in on a new {request.label}?</h2>
+              <p className="text-xs text-muted">Asked <LocalTime iso={request.createdAt} />{requests.length > 1 ? ` · 1 of ${requests.length} requests` : ""}</p>
               <p className="mt-1 text-sm text-muted">If it&apos;s you, enter the number shown on that device. If it isn&apos;t, tap &ldquo;It&apos;s not me&rdquo;.</p>
             </div>
             <input className="input text-center text-3xl tracking-widest" inputMode="numeric" pattern="[0-9]{2}" maxLength={2} autoComplete="one-time-code" aria-label="Number shown on the new device"

@@ -13,7 +13,7 @@ export function DevicesList({ devices, current }: { devices: Device[]; current: 
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const remove = (device: Device) => {
-    if (!window.confirm(`Remove ${device.label}?\n\nIt's signed out, and can sign in again only with Face ID or your approval.`)) return;
+    if (!window.confirm(`Remove ${device.label}?\n\nIt's signed out at once, and can sign in again only with Face ID or your approval. Your other devices sign back in by themselves.`)) return;
     start(async () => {
       const result = await removeDeviceAction(device.id);
       setMessage("error" in result ? { ok: false, text: result.error } : { ok: true, text: `${device.label} was removed.` });
