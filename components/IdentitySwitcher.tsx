@@ -68,7 +68,7 @@ export function IdentitySwitcher({
         data-testid="identity-switcher"
         onClick={() => { if (!open) notifications?.refresh(); setOpen((o) => !o); }}
       >
-        <span className="text-2xl"><Avatar value={current.avatar} /></span>
+        <span className="text-2xl"><Avatar value={current.avatar} business={current.type === "business"} /></span>
         <span className="flex min-w-0 flex-col items-start"><span>@{current.handle}</span><OwnPresenceBadge /></span>
         <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-normal text-accent">{current.type === "business" ? "Business" : "Personal"}</span>
         <AccountNotificationBadge count={current.badge} testId="identity-waiting" label={`notifications for ${current.displayName}`} />
@@ -93,7 +93,7 @@ export function IdentitySwitcher({
               }
               className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left ${i.current ? "bg-accent-soft" : "hover:bg-accent-soft"}`}
             >
-              <span className="text-xl"><Avatar value={i.avatar} /></span>
+              <span className="text-xl"><Avatar value={i.avatar} business={i.type === "business"} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{i.displayName}</span>
                 <span className="block text-xs text-muted">@{i.handle} · {i.type === "business" ? "Business" : "Personal"}</span>

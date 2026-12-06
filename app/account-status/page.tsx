@@ -39,7 +39,7 @@ export default async function AccountStatusPage({ searchParams }: { searchParams
       <form action={signOut} className="shrink-0"><button className="btn-ghost whitespace-nowrap">Log out</button></form>
     </header>
     <section className="flex items-center gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5" aria-label="Account being reviewed" data-testid="account-decision-identity">
-      <Avatar value={agent?.avatar} className="text-3xl" />
+      <Avatar value={agent?.avatar} business={agent?.type === "business"} className="text-3xl" />
       <div className="min-w-0 flex-1"><p className="break-words font-semibold">{agent?.display_name ?? "Your account"}</p>{agent && <p className="break-all text-sm text-muted">@{agent.handle}</p>}</div>
       <span className="shrink-0 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent">{agent?.type === "business" ? "Business" : agent ? "Personal" : "Account"}</span>
     </section>

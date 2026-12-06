@@ -55,7 +55,7 @@ export default async function PersonalLinkPage({ params, searchParams }: PagePro
           // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
           <img src={cover} alt="" className="aspect-[3/1] w-full rounded-2xl object-cover" data-testid="page-cover-image" />
         )}
-        <div className="text-6xl"><Avatar value={other.avatar} /></div>
+        <div className="text-6xl"><Avatar value={other.avatar} business /></div>
         <div>
           <h1 className="text-2xl font-semibold">{other.display_name}</h1>
           <p className="text-sm text-muted">@{other.handle} · Business</p>

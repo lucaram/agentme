@@ -33,7 +33,7 @@ export function AvatarPicker({ options, value, onChange, business = false }: { o
       // The editor owns a temporary source until Use image; cancelling preserves the current selection.
       const url = URL.createObjectURL(selected); ownedUrls.current.add(url); setEditing(false); setIncoming({ url, owned: true });
     }} />
-    <div className="flex flex-wrap items-center gap-4"><div className="text-5xl" data-testid="avatar-preview">{file && preview ? <Image src={preview} alt="Selected avatar preview" width={512} height={512} unoptimized className="h-20 w-20 rounded-full object-cover" /> : <Avatar value={value} />}</div><div className="flex flex-wrap gap-2"><button type="button" className="btn-ghost" onClick={() => input.current?.click()}>Upload photo or logo</button>{(file || isImageAvatar(value)) && <button type="button" className="btn-ghost" onClick={() => { setError(""); if (!source) setSource({ url: value, owned: false }); setEditing(true); }}>Edit image</button>}</div></div>
+    <div className="flex flex-wrap items-center gap-4"><div className="text-5xl" data-testid="avatar-preview">{file && preview ? <Image src={preview} alt="Selected avatar preview" width={512} height={512} unoptimized className={`h-20 w-20 object-cover ${business ? "rounded-[24%]" : "rounded-full"}`} /> : <Avatar value={value} business={business} />}</div><div className="flex flex-wrap gap-2"><button type="button" className="btn-ghost" onClick={() => input.current?.click()}>Upload photo or logo</button>{(file || isImageAvatar(value)) && <button type="button" className="btn-ghost" onClick={() => { setError(""); if (!source) setSource({ url: value, owned: false }); setEditing(true); }}>Edit image</button>}</div></div>
     <p className="hint">JPG, PNG or WebP · up to 10 MB. Changes are saved with this form.</p>
     {/* Rows of nine (three rows of 27): full size from small tablets up, a little smaller on phones so the rows stay. */}
     <div className="grid w-full max-w-[26.5rem] grid-cols-9 gap-1 sm:gap-2" aria-label="Avatar presets">{options.filter((option) => !isImageAvatar(option)).map((option) => <button key={option} type="button" aria-label={`Avatar ${option}`} aria-pressed={!file && value === option} onClick={() => preset(option)} className={`flex aspect-square w-full items-center justify-center rounded-full border text-lg sm:text-xl ${!file && value === option ? "border-accent bg-accent-soft ring-2 ring-accent" : "border-border bg-surface"}`}><Avatar value={option} /></button>)}</div>
@@ -43,10 +43,12 @@ export function AvatarPicker({ options, value, onChange, business = false }: { o
   </div>;
 }
 
-function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, crop: Crop) {
+/** `tile`: a logo fitted on white (as companies' logos are shown), so a dark or transparent logo stays visible in dark mode. */
+function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, crop: Crop, tile = false) {
   const size = canvas.width; const context = canvas.getContext("2d"); if (!context) throw new Error("Image editing isn't available in this browser.");
   const geometry = avatarGeometry(image.naturalWidth, image.naturalHeight, crop, size);
-  context.clearRect(0, 0, size, size); context.save(); context.translate(size / 2 + geometry.x, size / 2 + geometry.y); context.rotate(crop.rotation * Math.PI / 180); context.scale(geometry.scale, geometry.scale); context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2); context.restore();
+  context.clearRect(0, 0, size, size);
+  if (tile) { context.fillStyle = "#ffffff"; context.fillRect(0, 0, size, size); } context.save(); context.translate(size / 2 + geometry.x, size / 2 + geometry.y); context.rotate(crop.rotation * Math.PI / 180); context.scale(geometry.scale, geometry.scale); context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2); context.restore();
 }
 
 function AvatarCropEditor({ source, business, initialCrop, onCancel, onUse }: { source: string; business: boolean; initialCrop?: Crop; onCancel: () => void; onUse: (file: File, crop: Crop) => void }) {
@@ -58,20 +60,22 @@ function AvatarCropEditor({ source, business, initialCrop, onCancel, onUse }: { 
     picture.onerror = () => { if (!cancelled) setError("This image could not be opened. Please choose another."); }; picture.src = source;
     return () => { cancelled = true; picture.src = ""; image.current = null; };
   }, [source]);
-  useEffect(() => { if (ready && image.current && canvas.current) paint(canvas.current, image.current, crop); }, [ready, crop]);
+  // A business's logo fitted whole sits on a white tile; a photo filling the square needs none.
+  const tile = business && crop.fit;
+  useEffect(() => { if (ready && image.current && canvas.current) paint(canvas.current, image.current, crop, tile); }, [ready, crop, tile]);
   const useImage = async () => {
     if (!image.current || !ready) return; setSaving(true); setError("");
-    try { const output = document.createElement("canvas"); output.width = AVATAR_SIZE; output.height = AVATAR_SIZE; paint(output, image.current, crop);
+    try { const output = document.createElement("canvas"); output.width = AVATAR_SIZE; output.height = AVATAR_SIZE; paint(output, image.current, crop, tile);
       const blob = await new Promise<Blob>((resolve, reject) => output.toBlob((value) => value ? resolve(value) : reject(new Error("Couldn't prepare this image.")), "image/webp", 0.85));
       onUse(new File([blob], "avatar.webp", { type: "image/webp" }), crop);
     } catch { setError("Couldn't prepare this image. Please try again."); setSaving(false); }
   };
-  return <ChatDialog label="Customise avatar" onClose={() => { if (!saving) onCancel(); }}><div className="space-y-4 p-5"><h2 className="text-lg font-semibold">Customise avatar</h2><p className="hint">Drag to reposition. The circle shows how your avatar will appear.</p>
+  return <ChatDialog label="Customise avatar" onClose={() => { if (!saving) onCancel(); }}><div className="space-y-4 p-5"><h2 className="text-lg font-semibold">Customise avatar</h2><p className="hint">Drag to reposition. The {business ? "square shows how your logo" : "circle shows how your avatar"} will appear.</p>
     <div className="relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-2xl border border-border bg-background" onPointerDown={(event) => { if (!ready || saving) return; event.currentTarget.setPointerCapture(event.pointerId); drag.current = { x: event.clientX, y: event.clientY, crop }; }} onPointerMove={(event) => {
       if (!drag.current || !image.current) return; const rect = event.currentTarget.getBoundingClientRect(); const geometry = avatarGeometry(image.current.naturalWidth, image.current.naturalHeight, drag.current.crop, rect.width);
       setCrop({ ...drag.current.crop, x: Math.max(-1, Math.min(1, drag.current.crop.x + (geometry.maxX ? (event.clientX - drag.current.x) / geometry.maxX : 0))), y: Math.max(-1, Math.min(1, drag.current.crop.y + (geometry.maxY ? (event.clientY - drag.current.y) / geometry.maxY : 0))) });
     }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} style={{ touchAction: "none" }}>
-      <canvas ref={canvas} width={AVATAR_SIZE} height={AVATAR_SIZE} className="h-full w-full" aria-label="Avatar crop preview" /><div className="pointer-events-none absolute inset-0 rounded-full border-2 border-accent shadow-[0_0_0_100px_rgba(0,0,0,0.55)]" />{!ready && !error && <p role="status" className="absolute inset-0 flex items-center justify-center bg-surface/80 text-sm">Opening image…</p>}
+      <canvas ref={canvas} width={AVATAR_SIZE} height={AVATAR_SIZE} className="h-full w-full" aria-label="Avatar crop preview" /><div className={`pointer-events-none absolute inset-0 ${business ? "rounded-[24%]" : "rounded-full"} border-2 border-accent shadow-[0_0_0_100px_rgba(0,0,0,0.55)]`} />{!ready && !error && <p role="status" className="absolute inset-0 flex items-center justify-center bg-surface/80 text-sm">Opening image…</p>}
     </div>
     <label className="block space-y-2 text-sm"><span>Zoom</span><input type="range" min="1" max="4" step="0.01" value={crop.zoom} disabled={!ready || saving} onChange={(event) => setCrop((old) => ({ ...old, zoom: Number(event.target.value) }))} className="w-full accent-[var(--accent)]" /></label>
     <div className="flex flex-wrap gap-2"><button type="button" className="btn-ghost text-sm" disabled={!ready || saving} onClick={() => setCrop((old) => ({ ...old, rotation: (old.rotation + 90) % 360, x: 0, y: 0 }))}>Rotate</button><button type="button" className="btn-ghost text-sm" disabled={!ready || saving} onClick={() => setCrop({ ...INITIAL_CROP, fit: true })}>Fit whole {business ? "logo" : "image"}</button><button type="button" className="btn-ghost text-sm" disabled={!ready || saving} onClick={() => setCrop({ ...INITIAL_CROP })}>Reset</button></div>

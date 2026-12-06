@@ -31,6 +31,13 @@ export async function currentCover(agentId: string): Promise<string | null> {
   return data ? coverUrl(data.id) : null;
 }
 
+/** The current covers of several businesses at once (lists: Discover), by agent id. */
+export async function coversOf(agentIds: string[]): Promise<Map<string, string>> {
+  if (!agentIds.length) return new Map();
+  const { data } = await adminClient().from("business_page_covers").select("id, agent_id").in("agent_id", [...new Set(agentIds)]);
+  return new Map((data ?? []).map((c) => [c.agent_id, coverUrl(c.id)]));
+}
+
 /** Saves a new cover (the old file is queued for deletion by the database). */
 export async function saveCover(agentId: string, image: Buffer): Promise<void> {
   const db = adminClient();

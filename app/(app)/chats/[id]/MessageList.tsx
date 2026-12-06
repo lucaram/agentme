@@ -107,7 +107,7 @@ export function MessageList({ bundle, unreadId }: { bundle: HistoryBundle; unrea
               <span className="mb-0.5 flex flex-wrap items-center gap-1 text-xs text-muted">
                 {m.is_ai_generated ? (
                   <>
-                    <AgentName agent={senderAgent}><Avatar value={senderAgent?.avatar} /> {senderAgent ? `@${senderAgent.handle}'s agent` : "An agent"}</AgentName>
+                    <AgentName agent={senderAgent}><Avatar value={senderAgent?.avatar} business={senderAgent?.type === "business"} /> {senderAgent ? `@${senderAgent.handle}'s agent` : "An agent"}</AgentName>
                     <span className="rounded bg-agent-border px-1 text-[10px] font-semibold uppercase text-foreground" title="Written by an AI agent">AI</span>
                   </>
                 ) : mine ? (
