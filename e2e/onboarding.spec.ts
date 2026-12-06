@@ -18,7 +18,7 @@ test("minimal personal signup preserves an invitation destination and dismissal 
   try {
     const user = await f.user(); await logIn(page, user.email, f.password);
     await page.goto("/onboarding?next=%2Fcontacts%3Ffrom%3Dinvite");
-    await expect(page.getByTestId("optional-details")).not.toHaveAttribute("open");
+    await expect(page.getByTestId("optional-details")).toHaveCount(0);
     await expect(page.getByTestId("avatar-choice")).not.toHaveAttribute("open");
     await page.getByLabel("Your name").fill(`Simple ${f.tag}`);
     await expect(page.getByRole("button", { name: "Create my agent", exact: true })).toBeEnabled();
@@ -33,35 +33,23 @@ test("minimal personal signup preserves an invitation destination and dismissal 
   } finally { await f.cleanup(); }
 });
 
-test("optional personal details arrive in Settings with explicit sharing and remain editable", async ({ page }) => {
+test("personal sign-up asks only for a name and @address; details come later, in Settings", async ({ page }) => {
   const f = await onboardingFixture();
   try {
-    const user = await f.user(); await logIn(page, user.email, f.password); await page.getByLabel("Your name").fill(`Person ${f.tag}`);
-    const optional = page.getByTestId("optional-details"); await optional.locator("summary").first().click();
-    const availability = optional.getByRole("group", { name: /When you're free/ });
-    const food = optional.getByRole("group", { name: /Food & drink/ });
-    await expect(availability.getByRole("radio", { name: /Only my agent/ })).toBeChecked();
-    await expect(food.getByRole("radio", { name: /Only my agent/ })).toBeChecked();
-    await availability.getByRole("textbox").fill("Saturday evenings");
-    await food.getByRole("textbox").fill("Italian and vegetarian"); await food.getByText("My contacts' agents", { exact: true }).click();
-    await optional.getByRole("textbox", { name: "Private notes", exact: true }).fill("Private surgery note");
+    const user = await f.user(); await logIn(page, user.email, f.password);
+    await expect(page.getByText("When you're free")).toHaveCount(0);
+    await expect(page.getByTestId("website-field")).toHaveCount(0);
+    await page.getByLabel("Your name").fill(`Person ${f.tag}`);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "test-results/onboarding-personal-mobile.png", fullPage: true });
     await create(page);
+    // My Agent invites the first details in conversation ("Shall I remember…?" follows when they're mentioned).
+    await expect(page.getByText("Tell me when you're usually free")).toBeVisible();
     const agent = await f.db.from("agents").select("id").eq("owner_id", user.id).single();
-    const facts = await f.db.from("agent_facts").select("category,value,disclosure").eq("agent_id", agent.data!.id);
-    expect(facts.data).toEqual(expect.arrayContaining([
-      expect.objectContaining({ category: "availability", value: "Saturday evenings", disclosure: "private" }),
-      expect.objectContaining({ category: "food", value: "Italian and vegetarian", disclosure: "contacts" }),
-      expect.objectContaining({ category: "notes", value: "Private surgery note", disclosure: "private" }),
-    ]));
+    expect((await f.db.from("agent_facts").select("id").eq("agent_id", agent.data!.id)).data).toEqual([]);
     await page.getByTestId("setup-invitation").getByRole("button", { name: "Add details", exact: true }).click(); await expect(page).toHaveURL(/\/settings\/about$/);
-    await expect(page.getByTestId("topic-availability")).toContainText("Saturday evenings");
-    await page.getByTestId("topic-lifestyle").locator("summary").first().click(); await expect(page.getByTestId("lifestyle-topics")).toBeVisible();
-    const savedFood = page.getByTestId("topic-food"); await savedFood.locator("summary").click();
-    await expect(savedFood.getByRole("radio", { name: /My contacts' agents/ })).toBeChecked();
-    const hobbies = page.getByTestId("topic-interests"); await hobbies.locator("summary").click(); await expect(hobbies.getByRole("radio", { name: /Only my agent/ })).toBeChecked();
+    await expect(page.getByTestId("topic-availability")).toBeVisible();
     await page.goto("/chats"); await expect(page.getByTestId("setup-invitation")).toHaveCount(0);
   } finally { await f.cleanup(); }
 });
@@ -70,21 +58,15 @@ test("business website signup finishes before review; findings stay unpublished 
   const f = await onboardingFixture();
   try {
     const user = await f.user(); await logIn(page, user.email, f.password); await page.getByRole("radio", { name: /Business/ }).click();
-    const optional = page.getByTestId("optional-details"); await expect(optional).not.toHaveAttribute("open"); await optional.locator("summary").first().click();
+    // The one detail asked: the website, first, filling in the form (About, hours and Q&A are added in My Business).
+    await expect(page.getByTestId("website-field")).toBeVisible();
+    await expect(page.getByLabel("About your business", { exact: true })).toHaveCount(0);
     await page.getByLabel(/Have a website/).fill(`${baseURL}/demo/site/index.html`); await page.getByRole("button", { name: "Fill in from it", exact: true }).click();
     await expect(page.getByLabel("Business name")).toHaveValue("Caffè Aurora");
     await page.getByLabel("Agent address").fill(`cafe_${f.tag}`);
-    await page.getByLabel("About your business", { exact: true }).fill("Independent cafe in Camden.");
-    await optional.getByText("More business details", { exact: false }).click();
-    await page.getByLabel("Opening hours", { exact: true }).fill("Tue–Sun 9–17");
-    await expect(page.getByRole("textbox", { name: /FAQ/ })).toHaveCount(0);
-    await page.getByRole("button", { name: "+ Add a question & answer", exact: true }).click();
-    await page.getByRole("textbox", { name: "FAQ 1 question", exact: true }).fill("Do you allow dogs?");
-    await expect(page.getByTestId("faq-half")).toBeVisible();
-    await page.getByRole("textbox", { name: "FAQ 1 answer", exact: true }).fill("Well-behaved dogs are welcome.");
     await create(page);
     const agent = await f.db.from("agents").select("id,business_info").eq("owner_id", user.id).single();
-    expect(agent.data?.business_info).toMatchObject({ about: "Independent cafe in Camden.", hours: "Tue–Sun 9–17", website: `${baseURL}/demo/site/index.html`, faqs: [{ q: "Do you allow dogs?", a: "Well-behaved dogs are welcome." }] });
+    expect(agent.data?.business_info).toMatchObject({ about: "", faqs: [], website: `${baseURL}/demo/site/index.html` });
     expect((await f.db.from("business_sites").select("live_at").eq("agent_id", agent.data!.id).single()).data?.live_at).toBeNull();
     await expect(page.getByTestId("setup-invitation")).toContainText("Your website is saved");
     await page.getByRole("button", { name: "Later in My Business", exact: true }).click(); await page.reload(); await expect(page.getByTestId("setup-invitation")).toHaveCount(0);
@@ -97,25 +79,21 @@ test("business website signup finishes before review; findings stay unpublished 
   } finally { await f.cleanup(); }
 });
 
-test("adding a managed business uses the same optional fields and keeps the personal identity separate", async ({ page }) => {
+test("adding a managed business asks the same (name, @address, website) and keeps the personal identity separate", async ({ page }) => {
   const f = await onboardingFixture();
   try {
     const user = await f.user(); await logIn(page, user.email, f.password); await page.getByLabel("Your name").fill(`Owner ${f.tag}`); await create(page);
     await page.goto("/business"); const form = page.getByRole("form", { name: "Add a business", exact: true });
-    await expect(form.getByTestId("optional-details")).not.toHaveAttribute("open");
-    await form.getByLabel("Business name").fill(`Studio ${f.tag}`); await form.getByTestId("optional-details").locator("summary").first().click();
-    await form.getByLabel("About your business", { exact: true }).fill("Local pottery studio."); await form.getByText("More business details", { exact: false }).click();
-    await form.getByLabel("Opening hours", { exact: true }).fill("Mon–Fri 10–18");
-    await form.getByRole("button", { name: "+ Add a question & answer", exact: true }).click();
-    await form.getByRole("textbox", { name: "FAQ 1 question", exact: true }).fill("Unfinished question"); await form.getByRole("button", { name: "Remove question 1", exact: true }).click();
-    await form.getByRole("button", { name: "+ Add a question & answer", exact: true }).click();
-    await form.getByRole("textbox", { name: "FAQ 1 question", exact: true }).fill("Do you run classes?"); await form.getByRole("textbox", { name: "FAQ 1 answer", exact: true }).fill("Yes, on Fridays.");
+    await expect(form.getByTestId("website-field")).toBeVisible();
+    await expect(form.getByLabel("About your business", { exact: true })).toHaveCount(0);
+    await form.getByLabel("Business name").fill(`Studio ${f.tag}`);
     await create(page, "Create business");
     const managed = await f.db.from("business_managers").select("business_agent_id").eq("user_id", user.id).single(); expect(managed.data).toBeTruthy();
     const business = await f.db.from("agents").select("owner_id,business_info").eq("id", managed.data!.business_agent_id).single();
-    expect(business.data?.owner_id).not.toBe(user.id); expect(business.data?.business_info).toMatchObject({ about: "Local pottery studio.", hours: "Mon–Fri 10–18", faqs: [{ q: "Do you run classes?", a: "Yes, on Fridays." }] });
+    expect(business.data?.owner_id).not.toBe(user.id); expect(business.data?.business_info).toMatchObject({ about: "", faqs: [] });
+    // Without a website, the invitation leads with it.
     await expect(page.getByTestId("setup-invitation")).toContainText("Introduce your business");
-    await page.getByRole("link", { name: "My Business", exact: true }).click(); await page.getByTestId("fold-knows").locator("summary").first().click(); await page.getByTestId("fold-faqs").locator("summary").first().click(); await expect(page.getByTestId("faq-list")).toContainText("Yes, on Fridays.");
+    await expect(page.getByTestId("setup-invitation")).toContainText("Have a website?");
     const personal = await f.db.from("agents").select("type,business_info").eq("owner_id", user.id).single(); expect(personal.data).toMatchObject({ type: "personal", business_info: {} });
   } finally { await f.cleanup(); }
 });
