@@ -18,6 +18,7 @@ import { touchSeen } from "@/lib/social/digest";
 import { dmState } from "@/lib/people/dm";
 import { businessIdeas, chatIdeas, personalIdeas, type Idea } from "@/lib/agents/ideas";
 import { ThreadTitle } from "./ThreadTitle";
+import { currentCover } from "@/lib/business/cover-server";
 import { canPost, communityMembership, groupRole, isGroupAdmin, isModerator, type ConvRow } from "@/lib/social/shared";
 
 export default async function ChatPage({ params, searchParams }: PageProps<"/chats/[id]">) {
@@ -58,6 +59,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
   const mentionable = placed.map((p) => byId.get(p.business_agent_id)?.handle).filter(Boolean);
 
   const target = conv.target_agent ? byId.get(conv.target_agent) : undefined;
+  const businessCover = conv.kind === "agent_chat" && target?.type === "business" ? await currentCover(target.id) : null;
 
   // The organiser of a plan shared in this group can invite more people by link (RLS: own tasks only).
   const { data: ownPlan } =
@@ -158,7 +160,7 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
       )}
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          {thread && thread.kind === "request" ? <ThreadTitle threadId={thread.id} title={title} /> : <h1 className="text-lg font-semibold">{conv.kind === "agent_chat" && <Avatar value={target?.avatar} className="mr-2" />}{title}</h1>}
+          {thread && thread.kind === "request" ? <ThreadTitle threadId={thread.id} title={title} /> : <h1 className="text-lg font-semibold">{conv.kind === "agent_chat" && <Avatar value={target?.avatar} business={target?.type === "business"} className="mr-2" />}{title}</h1>}
           <p className="text-xs text-muted">{subtitle}</p>
           {conv.kind === "dm" && others[0] && <PresenceBadge agentId={others[0].id} business={others[0].type === "business"} />}
           {conv.kind === "agent_chat" && target?.type === "business" && <PresenceBadge agentId={target.id} business />}
@@ -181,7 +183,13 @@ export default async function ChatPage({ params, searchParams }: PageProps<"/cha
         </div>
       )}
 
-      <ChatTimeline key={`${user.id}:${id}:${thread?.id ?? "new"}`} initial={initial} leading={thread?.kind === "updates" ? <div className="mb-4"><OpenRequests title="Needs your answer" kinds={["info_request", "question", "group_invite"]} hint="Only you can decide these. Nothing is shared until you choose." /><ModerationAttention /></div> : undefined}>
+      <ChatTimeline key={`${user.id}:${id}:${thread?.id ?? "new"}`} initial={initial} leading={thread?.kind === "updates" ? <div className="mb-4"><OpenRequests title="Needs your answer" kinds={["info_request", "question", "group_invite"]} hint="Only you can decide these. Nothing is shared until you choose." /><ModerationAttention /></div> : businessCover && target ? (
+        // A business's banner opens the chat (it scrolls away as the conversation grows), and its page when tapped.
+        <Link href={`/u/${target.handle}`} className="mb-4 block" data-testid="chat-cover">
+          {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+          <img src={businessCover} alt={`${target.display_name}'s banner`} className="aspect-[3/1] w-full rounded-2xl object-cover" />
+        </Link>
+      ) : undefined}>
       {!posting.ok && (
         <p className="mt-4 rounded-2xl border border-border bg-surface px-4 py-2 text-center text-sm text-muted" data-testid="cannot-post">
           {posting.error} {!initial.suspended && "You can still ask @agent privately."}

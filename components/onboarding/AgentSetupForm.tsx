@@ -62,7 +62,7 @@ export function AgentSetupForm({ type, submit, suggestedHandle = "", next = "", 
       <p id="handle-help" className="hint mt-1">{HANDLE_RULE}</p>
       <p role="status" className={`mt-1 text-xs ${checked && !status.ok ? "text-danger" : "text-accent"}`}>{shown ? checked ? status.message : "Checking availability…" : "Suggested from your name."}</p>
     </div>
-    <details className="rounded-xl border border-border p-3" data-testid="avatar-choice"><summary className="cursor-pointer text-sm"><Avatar value={avatar} className="mr-2 text-xl" />Change avatar</summary>
+    <details className="rounded-xl border border-border p-3" data-testid="avatar-choice"><summary className="cursor-pointer text-sm"><Avatar value={avatar} business={type === "business"} className="mr-2 text-xl" />Change avatar</summary>
       <div className="mt-3"><AvatarPicker options={avatarsFor(type)} value={avatar} onChange={setAvatar} business={type === "business"} /></div>
     </details>
     {state?.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}

@@ -13,7 +13,7 @@ export default async function StaffInvitationPage({ params }: { params: Promise<
   const user = await getUser(); const next = encodeURIComponent(`/staff-invite/${token}`);
   const member = user ? (await db.from("business_managers").select("role").eq("business_agent_id", invitation.business_agent_id).eq("user_id", user.actorId ?? user.id).maybeSingle()).data : null;
   return <main className="mx-auto max-w-lg space-y-5 px-4 py-10">
-    <h1 className="text-xl font-semibold"><Avatar value={business.avatar} /> Join {business.display_name}&apos;s team</h1>
+    <h1 className="text-xl font-semibold"><Avatar value={business.avatar} business /> Join {business.display_name}&apos;s team</h1>
     <p className="text-sm">You&apos;re invited as <b className="capitalize">{invitation.role}</b>. Your personal account and chats stay separate.</p>
     {member ? <p role="status" className="card text-sm">Your invitation is accepted. Choose the business from your account menu.</p>
       : invitation.status !== "pending" || Date.parse(invitation.expires_at) <= new Date().getTime() ? <p role="status" className="card text-sm">This invitation has expired or is no longer available. Ask the business for a new invitation.</p>

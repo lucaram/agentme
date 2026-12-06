@@ -51,7 +51,7 @@ export function PublicPageEditor({ handle, revision, settings, cover, whereToCha
         {/* Choosing a file uploads it straight away, like "Upload photo or logo" for the avatar. */}
         <form ref={coverForm} action={saveCover} className="space-y-2" aria-label="Cover image" data-testid="page-cover">
           <p className="text-sm font-medium">Cover image</p>
-          <p className="hint">A wide photo of your place or products, shown at the top of your page (it&apos;s cropped to 3:1).</p>
+          <p className="hint">A wide image (3:1): your name and slogan, or a photo of your place. Customers see it on your page, at the top of your chat and in Discover.</p>
           {cover && (
             // eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized
             <img key={`${cover}:${version}`} src={cover} alt="Your current cover" className="aspect-[3/1] w-full rounded-xl object-cover" />

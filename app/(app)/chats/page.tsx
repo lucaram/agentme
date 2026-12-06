@@ -83,7 +83,9 @@ export default async function ChatsPage() {
               ? `${byOwner.get(last.sender_user_id)?.display_name ?? "Someone"}: `
               : "";
       const presence = c.kind === "dm" ? others[0] : c.kind === "agent_chat" && target?.type === "business" ? target : null;
-      return { id: c.id, kind: c.kind, name, icon, last, author, presence, at: last?.created_at ?? "", unread: unread.get(c.id) ?? 0, muted: muted.has(c.id) };
+      // Businesses' logos are rounded squares (people stay round).
+      const business = c.kind === "my_agent" ? agent.type === "business" : c.kind === "agent_chat" ? target?.type === "business" : c.kind === "dm" ? others[0]?.type === "business" : false;
+      return { id: c.id, kind: c.kind, name, icon, business, last, author, presence, at: last?.created_at ?? "", unread: unread.get(c.id) ?? 0, muted: muted.has(c.id) };
     })
     .sort((a, b) => b.at.localeCompare(a.at));
   const myAgentRow = rows.find((r) => r.kind === "my_agent");
@@ -103,7 +105,7 @@ export default async function ChatsPage() {
             className="flex items-center gap-3 rounded-2xl border-2 border-agent-border bg-agent px-4 py-3.5 shadow-sm transition hover:border-accent"
             data-testid="my-agent-card"
           >
-            <span className="text-3xl"><Avatar value={myAgentRow.icon} /></span>
+            <span className="text-3xl"><Avatar value={myAgentRow.icon} business={myAgentRow.business} /></span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
                 <span className={`truncate ${myAgentRow.unread ? "font-semibold" : "font-medium"}`}>My Agent</span>
@@ -125,7 +127,7 @@ export default async function ChatsPage() {
           {chatRows.map((r) => (
             <li key={r.id} className="flex items-center">
               <Link href={`/chats/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:bg-accent-soft">
-                <span className="text-2xl"><Avatar value={r.icon} /></span>
+                <span className="text-2xl"><Avatar value={r.icon} business={r.business} /></span>
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate ${r.unread && !r.muted ? "font-semibold" : "font-medium"}`}>
                     {r.name}

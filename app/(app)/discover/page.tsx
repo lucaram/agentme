@@ -14,6 +14,7 @@ import { personalLink } from "@/lib/people/links";
 import { maskEmail } from "@/lib/people/normalise";
 import { AgentName } from "@/components/AgentName";
 import { Fold } from "@/components/Fold";
+import { coversOf } from "@/lib/business/cover-server";
 
 /** Problems coming back from Gmail / Outlook. */
 function syncNotice(synced: unknown): string | null {
@@ -32,6 +33,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
   const supabase = await createClient();
 
   let results: { id: string; handle: string; display_name: string; avatar: string; type: string; bio: string | null; verified_domain: string | null }[] = [];
+  let covers = new Map<string, string>();
   if (query) {
     // Escape LIKE wildcards in user input.
     const pattern = `%${query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
@@ -43,6 +45,8 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
       .eq("guest", false)
       .limit(20);
     results = data ?? [];
+    // A business's banner (My Business → Public page & sharing) heads its result.
+    covers = await coversOf(results.filter((a) => a.type === "business").map((a) => a.id));
   }
   const { data: contacts } = await supabase.from("contacts").select("requester_agent, addressee_agent, status");
   const [list, { data: ids }] = await Promise.all([loadContactList(agent.id), supabase.from("agent_identifiers").select("kind, hint")]);
@@ -102,7 +106,13 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
               const status = statusOf(a.id);
               return (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3 sm:px-6">
-                  <AgentName agent={a} className="text-2xl"><Avatar value={a.avatar} /></AgentName>
+                  {covers.get(a.id) && (
+                    <AgentName agent={a} className="block basis-full">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- served by our own route, already sized */}
+                      <img src={covers.get(a.id)} alt={`${a.display_name}'s banner`} loading="lazy" className="aspect-[3/1] w-full max-w-md rounded-xl object-cover" data-testid="discover-cover" />
+                    </AgentName>
+                  )}
+                  <AgentName agent={a} className="text-2xl"><Avatar value={a.avatar} business={a.type === "business"} /></AgentName>
                   <span className="min-w-0 flex-1">
                     <AgentName agent={a} className="block font-medium" pageHint>{a.display_name}</AgentName>
                     <PresenceBadge agentId={a.id} business={a.type === "business"} />
