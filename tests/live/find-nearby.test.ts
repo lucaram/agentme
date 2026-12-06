@@ -7,9 +7,24 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { admin, dbUp } from "./env";
 
-// Asking the businesses' agents goes over A2A to a running server: here, only who would be asked.
-const asked = vi.hoisted(() => ({ compared: [] as string[][], one: [] as string[][] }));
-vi.mock("@/lib/compare/run", () => ({ compareBusinesses: async (o: { businesses: { id: string }[] }) => { asked.compared.push(o.businesses.map((b) => b.id)); } }));
+// Asking the businesses' agents goes over A2A to a running server: here, who would be asked, and their
+// answers are the prices a test sets (none: not answered in time).
+const asked = vi.hoisted(() => ({ compared: [] as string[][], texts: [] as string[], followUps: [] as (string | null | undefined)[], one: [] as string[][], prices: new Map<string, number>() }));
+vi.mock("@/lib/compare/run", () => ({
+  compareBusinesses: async (o: { businesses: { id: string; handle: string; display_name: string }[]; text: string; followUp?: string | null }) => {
+    asked.compared.push(o.businesses.map((b) => b.id));
+    asked.texts.push(o.text);
+    asked.followUps.push(o.followUp);
+    return {
+      kind: "business_comparison",
+      points: [{ label: "Margherita: price", kind: "price", question: "How much is a margherita?" }],
+      businesses: o.businesses.map((b) => ({ id: b.id, handle: b.handle, name: b.display_name })),
+      cells: o.businesses.map((b) => (asked.prices.has(b.id)
+        ? { business_id: b.id, point: 0, status: "answered", number: asked.prices.get(b.id), currency: "GBP", basis: "fixed" }
+        : { business_id: b.id, point: 0, status: "timeout" })),
+    };
+  },
+}));
 vi.mock("@/lib/agents/ask-business", () => ({ askBusinessesFor: async (_a: unknown, _c: unknown, b: { id: string }[]) => { asked.one.push(b.map((x) => x.id)); } }));
 const { businessesNear, findNearby } = await import("@/lib/discovery/find");
 import { placeNamed } from "@/lib/geo";
@@ -81,5 +96,50 @@ describe.skipIf(!dbUp)("finding businesses near you", () => {
     // From Glasgow, only one sells it: just that business's agent is asked.
     expect(await findNearby({ agent: me, conversationId: conv.id, text: `Cheapest ${word} near me`, here: "Glasgow, United Kingdom" })).toBe(true);
     expect(asked.one.at(-1)).toEqual([glasgow.id]);
+  });
+
+  it("one sentence carries on: the plan at the best fit, to approve; an order there; or you choose on the card", async () => {
+    const conv = await getOrCreateMyAgentConversation(me.owner_id);
+    const last = async () => (await admin().from("messages").select("content").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(1)).data![0].content;
+    const here = "Edinburgh, United Kingdom";
+    const planned: string[] = [], ordered: string[] = [];
+    const then = { plan: async (h: string) => { planned.push(h); }, order: async (h: string) => { ordered.push(h); return true; } };
+    asked.prices.set(bella.id, 7.5);
+    asked.prices.set(napoli.id, 8.9);
+
+    // With people: the businesses are asked only what you want (not who or when); the card carries the
+    // rest of the sentence; the plan is at the cheapest.
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: `Cheapest ${word} near me, Friday at 8 with @mark`, here, people: ["mark"], then })).toBe(true);
+    expect(asked.texts.at(-1)).toBe(`Cheapest ${word} near me`);
+    expect(asked.followUps.at(-1)).toBe("Friday at 8 with @mark");
+    expect(await last()).toBe(`${bella.display_name} fits best.`);
+    expect(planned).toEqual([bella.handle]);
+
+    // "Order": an order at the best fit (its card asks for Face ID); or a note when it doesn't take orders.
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: `Order the cheapest ${word} near me`, here, then })).toBe(true);
+    expect(asked.texts.at(-1)).toBe(`Cheapest ${word}`); // what to compare, not the order
+    expect(ordered).toEqual([bella.handle]);
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: `Order the cheapest ${word} near me`, here, then: { order: async () => false } })).toBe(true);
+    expect(await last()).toMatch(/doesn't take orders on AGENTME yet/);
+
+    // The only one nearby (from Glasgow): nothing to compare, the plan is there.
+    const compared = asked.compared.length;
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: `Cheapest ${word} near me with @mark`, here: "Glasgow, United Kingdom", people: ["mark"], then })).toBe(true);
+    expect(await last()).toMatch(/^Near Glasgow, .*@gpizza_.* is the one with .* on AGENTME\.$/);
+    expect(planned.at(-1)).toBe(glasgow.handle);
+    expect(asked.compared.length).toBe(compared);
+
+    // A tie: the answers don't settle it, so nothing is planned for you.
+    asked.prices.set(napoli.id, 7.5);
+    const plans = planned.length;
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: `Cheapest ${word} near me with @mark`, here, people: ["mark"], then })).toBe(true);
+    expect(await last()).toMatch(/don't settle which one, so choose on the card/);
+    expect(planned.length).toBe(plans);
+
+    // Nothing on AGENTME: the plan goes ahead without a place; there's nothing to order.
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: "Cheapest unobtainium near me with @mark", here, people: ["mark"], then })).toBe(false);
+    expect(await last()).toMatch(/so I'll plan it without one/);
+    expect(await findNearby({ agent: me, conversationId: conv.id, text: "Order the cheapest unobtainium near me", here, then })).toBe(true);
+    expect(await last()).toMatch(/nothing to order here/);
   });
 });

@@ -78,7 +78,7 @@ export function ComparisonCard({ messageId, comparison, actions }: { messageId: 
               <div className="mt-2 space-y-2 border-t border-border pt-2">
                 <BusinessWays ways={actions[business.id] ?? []} primary={false} agentId={business.id} source="recall" />
                 {!(actions[business.id] ?? []).length && <p className="text-xs text-muted">{business.name} hasn&apos;t added booking or contact buttons.</p>}
-                <button type="button" className="btn-ghost py-1 text-xs" onClick={() => window.dispatchEvent(new CustomEvent(FILL_COMPOSER_EVENT, { detail: `Organise a visit to @${business.handle} with ` }))}>
+                <button type="button" className="btn-ghost py-1 text-xs" onClick={() => window.dispatchEvent(new CustomEvent(FILL_COMPOSER_EVENT, { detail: `Organise a visit to @${business.handle}${!comparison.follow_up ? " with " : /^with\b/i.test(comparison.follow_up) ? ` ${comparison.follow_up}` : `, ${comparison.follow_up}`}` }))}>
                   Plan it here
                 </button>
               </div>

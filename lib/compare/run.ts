@@ -103,11 +103,16 @@ function cardWriter(messageId: string, comparison: Comparison) {
   };
 }
 
-export async function compareBusinesses(opts: { agent: AgentRow; conversationId: string; businesses: Business[]; text: string }) {
+/**
+ * Asks every business the same points at once; the card fills in as answers arrive. Resolves with the finished
+ * comparison (null when nothing was asked), so a sentence can carry on (a plan, an order) at the best fit.
+ * `followUp`: the rest of the owner's sentence ("with @mark and @sara, Friday at 8"), kept for "Plan it here".
+ */
+export async function compareBusinesses(opts: { agent: AgentRow; conversationId: string; businesses: Business[]; text: string; followUp?: string | null }): Promise<Comparison | null> {
   const { agent, conversationId } = opts;
   const say = (content: string) => postMessage({ conversationId, from: "agent", agentId: agent.id, content });
   const unique = [...new Map(opts.businesses.map((b) => [b.id, b])).values()];
-  if (unique.length > MAX_COMPARE) return say(`I can compare up to ${MAX_COMPARE} businesses at a time. Which ${MAX_COMPARE} should I ask? Nothing has been sent.`);
+  if (unique.length > MAX_COMPARE) { await say(`I can compare up to ${MAX_COMPARE} businesses at a time. Which ${MAX_COMPARE} should I ask? Nothing has been sent.`); return null; }
   let points: ComparePoint[];
   try {
     const result = await llm().generateObject({
@@ -121,9 +126,10 @@ export async function compareBusinesses(opts: { agent: AgentRow; conversationId:
     });
     points = result.vague ? [] : result.points.slice(0, 4);
   } catch {
-    return say("I couldn't work out what to compare just now. Please try again. Nothing has been sent.");
+    await say("I couldn't work out what to compare just now. Please try again. Nothing has been sent.");
+    return null;
   }
-  if (!points.length) return say("What should I compare? For example the price of a dish, parking, or opening hours. Nothing has been sent.");
+  if (!points.length) { await say("What should I compare? For example the price of a dish, parking, or opening hours. Nothing has been sent."); return null; }
 
   const businesses: ComparedBusiness[] = unique.map((b) => ({ id: b.id, handle: b.handle, name: b.display_name }));
   const comparison: Comparison = {
@@ -131,6 +137,7 @@ export async function compareBusinesses(opts: { agent: AgentRow; conversationId:
     points,
     businesses,
     cells: businesses.flatMap((b) => points.map((_, point) => ({ business_id: b.id, point, status: "asking" as const }))),
+    ...(opts.followUp?.trim() ? { follow_up: opts.followUp.trim().slice(0, 200) } : {}),
   };
   const card = await postMessage({
     conversationId, from: "agent", agentId: agent.id,
@@ -143,6 +150,7 @@ export async function compareBusinesses(opts: { agent: AgentRow; conversationId:
     const answers = await Promise.all(points.map((point) => ask(agent, business, point.question).catch((): Answer => ({ ok: false, reason: "unreachable" }))));
     await write(await cellsFor(business, points, answers));
   }));
+  return comparison;
 }
 
 const priceIn = (text: string) => {

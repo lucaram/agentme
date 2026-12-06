@@ -23,6 +23,12 @@ describe("finding businesses near you", () => {
     expect(mockFindRequest("What's the weather near me?")).toMatchObject({ find: false });
   });
 
+  it("the rest of the sentence: plan with people, order, or just compare", () => {
+    expect(mockFindRequest("Cheapest margherita near me, Friday at 8 with @mark and @sara")).toMatchObject({ action: "plan", followUp: "Friday at 8 with @mark and @sara", ask: "Cheapest margherita near me" });
+    expect(mockFindRequest("Order two margheritas from the cheapest pizzeria near me for 8pm")).toMatchObject({ action: "order", ask: "Cheapest pizzeria" });
+    expect(mockFindRequest("Any café nearby with wifi?")).toMatchObject({ action: "compare" });
+  });
+
   it("where towns are, and how far apart (the right Glasgow for someone in Scotland)", () => {
     const edinburgh = placeNamed("Edinburgh")!;
     expect(Math.round(kmBetween(edinburgh, placeNamed("Musselburgh")!))).toBe(9);

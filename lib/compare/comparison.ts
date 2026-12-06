@@ -56,7 +56,8 @@ export type CompareCell = {
   reused?: boolean;
 };
 export type ComparedBusiness = { id: string; handle: string; name: string };
-export type Comparison = { kind: "business_comparison"; points: ComparePoint[]; businesses: ComparedBusiness[]; cells: CompareCell[] };
+/** `follow_up`: the rest of the owner's sentence ("with @mark and @sara, Friday at 8"), for "Plan it here". */
+export type Comparison = { kind: "business_comparison"; points: ComparePoint[]; businesses: ComparedBusiness[]; cells: CompareCell[]; follow_up?: string | null };
 
 const SYMBOL: Record<string, string> = { GBP: "£", EUR: "€", USD: "$" };
 export const money = (n: number, currency: string | null | undefined) => `${SYMBOL[currency ?? ""] ?? ""}${n.toFixed(n % 1 ? 2 : 0)}${SYMBOL[currency ?? ""] ? "" : currency ? ` ${currency}` : ""}`;
@@ -72,6 +73,30 @@ export function splitSource(answer: string): { text: string; source: string | nu
   const path = m[1].replace(/\/+$/, "");
   const last = path.split("/").pop() ?? path;
   return { text: answer.slice(0, m.index).trim(), source: /\.(pdf|jpe?g|png|webp)$/i.test(last) ? last : path.split("/")[0] };
+}
+
+/**
+ * The business that best fits, when the answers say so clearly; otherwise null (the owner chooses on the card).
+ * It must say yes to every yes/no point ("has parking"); among those, the one with the lowest fixed price for
+ * the first price point (the same currency, only one that low). With no price point: the only one saying yes.
+ */
+export function bestOf(c: Pick<Comparison, "points" | "businesses" | "cells">): ComparedBusiness | null {
+  const said = (cell: CompareCell) => cell.status === "answered" || cell.status === "team_answered";
+  const cellOf = (id: string, point: number) => c.cells.find((cell) => cell.business_id === id && cell.point === point);
+  const yesNo = c.points.flatMap((p, i) => (p.kind === "yes_no" ? [i] : []));
+  const fits = c.businesses.filter((b) => yesNo.every((i) => { const cell = cellOf(b.id, i); return cell && said(cell) && cell.yes === true; }));
+  const price = c.points.findIndex((p) => p.kind === "price");
+  if (price < 0) return yesNo.length && fits.length === 1 ? fits[0] : null;
+  const priced = fits.flatMap((b) => {
+    const cell = cellOf(b.id, price);
+    return cell && said(cell) && typeof cell.number === "number" && (!cell.basis || cell.basis === "fixed") ? [{ b, n: cell.number, currency: cell.currency ?? "" }] : [];
+  });
+  if (priced.length < 2 && !(priced.length === 1 && fits.length === 1)) return null;
+  const currency = priced[0]?.currency;
+  if (priced.some((p) => p.currency !== currency)) return null;
+  const low = Math.min(...priced.map((p) => p.n));
+  const lowest = priced.filter((p) => p.n === low);
+  return lowest.length === 1 ? lowest[0].b : null;
 }
 
 /** The summary lines under the card. */
