@@ -19,6 +19,7 @@ import { mockRoute, overlapPick } from "@/lib/research/answer";
 import { isProfileQuestion, mockRecallRoute } from "@/lib/agents/recall-route";
 import { mockProfileUpdates } from "@/lib/profile/mock-updates";
 import { mockCompareCells, mockComparePoints } from "@/lib/compare/mock";
+import { mockFindRequest } from "@/lib/discovery/mock";
 import { mockOfferings } from "@/lib/business/offerings-shared";
 import { mockBusinessScope, mockPublicationDecision } from "@/lib/business/question-scope";
 
@@ -130,6 +131,9 @@ export class MockProvider implements LLMProvider {
         break;
       case "compare_points":
         value = mockComparePoints(String(ctx.text ?? ""));
+        break;
+      case "find_businesses":
+        value = mockFindRequest(String(ctx.text ?? ""));
         break;
       case "about_draft": {
         const c = ctx as { name?: string; kinds?: string[]; area?: string };
