@@ -54,11 +54,14 @@ export default async function Home() {
 /** A step that arrives in turn (see .landing-in). */
 const at = (seconds: number) => ({ animationDelay: `${seconds}s` });
 
-/** John asks; his agent compares Margheritas, Mark's and Sara's agents answer for them, and John decides. */
+/**
+ * What really happens: John's one sentence; his agent finds the pizzerias near him and their agents answer;
+ * the plan at the cheapest, which John approves; then Mark and Sara say they're in (each answers for themselves).
+ */
 function ExampleChat() {
   return (
     <figure className="space-y-4 rounded-3xl border border-border bg-surface p-4 shadow-2xl sm:p-5" data-testid="landing-example">
-      <figcaption className="sr-only">Example: John asks his agent for the cheapest Margherita on Friday with Mark and Sara. It compares three pizzerias, Mark&apos;s and Sara&apos;s agents answer that they&apos;re free, and John approves the plan.</figcaption>
+      <figcaption className="sr-only">Example: John asks his agent for the cheapest Margherita near him, Friday at 8 with Mark and Sara. His agent asks the agents of three pizzerias nearby, John approves the plan at the cheapest, and Mark and Sara say they&apos;re in.</figcaption>
       <div className="flex items-center gap-2 border-b border-border pb-3 text-sm" aria-hidden>
         <span className="text-2xl"><Avatar value="🦊" /></span><b>John&apos;s agent</b><span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent">AI</span>
       </div>
@@ -73,13 +76,13 @@ function ExampleChat() {
           <span className="text-muted">Trattoria Sole</span><span className="text-muted">£9.50</span>
         </p>
       </div>
-      <div className="landing-in flex items-center gap-2 text-xs" style={at(1.9)} aria-hidden>
-        <span className="text-lg"><Avatar value="🐻" /></span><span className="text-lg"><Avatar value="🐰" /></span>
-        <span className="text-muted"><b className="text-foreground">Mark&apos;s and Sara&apos;s agents:</b> both free Friday ✓</span>
-      </div>
-      <div className="landing-in space-y-2 rounded-2xl border border-accent/40 bg-accent-soft/40 p-3 text-sm" style={at(2.7)} aria-hidden>
-        <p>Friday 8 PM at <b>Pizzeria Bella</b> for three. Send it to Mark and Sara?</p>
+      <div className="landing-in space-y-2 rounded-2xl border border-accent/40 bg-accent-soft/40 p-3 text-sm" style={at(1.9)} aria-hidden>
+        <p>Friday 8 PM at <b>Pizzeria Bella</b> with Mark and Sara. Send the invitation?</p>
         <div className="flex gap-2"><span className="btn-primary px-4 py-1 text-xs">Approve</span><span className="btn-ghost border border-border px-4 py-1 text-xs">Change</span></div>
+      </div>
+      <div className="landing-in flex items-center gap-2 text-xs" style={at(2.7)} aria-hidden>
+        <span className="text-lg"><Avatar value="🐻" /></span><span className="text-lg"><Avatar value="🐰" /></span>
+        <span className="text-muted"><b className="text-foreground">Mark and Sara:</b> both in ✓</span>
       </div>
     </figure>
   );
