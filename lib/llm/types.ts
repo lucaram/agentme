@@ -34,7 +34,8 @@ export type LLMPurpose =
   | "research" // look something up on the public web, with sources
   | "find" // search for pages that may answer a question (addresses only, no answer)
   | "pick" // choose which of the pages found to read
-  | "keywords"; // turn a question into the words a page about it would use, in the website's language
+  | "keywords" // turn a question into the words a page about it would use, in the website's language
+  | "find_businesses"; // is this a request to find local businesses (what, where)?
 
 export type LLMTier = "smart" | "fast";
 
