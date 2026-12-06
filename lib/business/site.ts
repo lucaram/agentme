@@ -211,6 +211,39 @@ export function homePreview(html: string, url: URL): SitePreview {
   return { name, description, handle: handleFromDomain(domain), avatar: avatarFor(`${title} ${description}`), domain };
 }
 
+/** An image address from the page, made absolute: http(s) only, and only formats we can open (not .ico or .svg). */
+function imageUrl(raw: string | null | undefined, base: URL): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(decodeEntities(raw.trim()), base);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return /\.(ico|svg)(?:$|\?)/i.test(url.pathname) ? null : url.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The homepage's own pictures: its icon (the Apple touch icon, else the largest declared icon) as a logo, and
+ * the picture it shares to social media (og:image) as a banner. Addresses only: fetching them is checked separately.
+ */
+export function siteImageUrls(html: string, base: URL): { logo: string | null; banner: string | null } {
+  const icons: { href: string; size: number; touch: boolean }[] = [];
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    const attr = (name: string) => tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))?.slice(1).find((v) => v !== undefined) ?? null;
+    const rel = (attr("rel") ?? "").toLowerCase().split(/\s+/);
+    const touch = rel.some((r) => r.startsWith("apple-touch-icon"));
+    if (!touch && !rel.includes("icon")) continue;
+    const href = attr("href");
+    const size = Math.max(0, ...(attr("sizes") ?? "").split(/\s+/).map((s) => Number(s.toLowerCase().split("x")[0]) || 0));
+    if (href) icons.push({ href, size: size || (touch ? 180 : 0), touch });
+  }
+  icons.sort((a, b) => Number(b.touch) - Number(a.touch) || b.size - a.size);
+  const logo = icons.map((i) => imageUrl(i.href, base)).find(Boolean) ?? null;
+  const banner = imageUrl(metaContent(html, "og:image") ?? metaContent(html, "og:image:url") ?? metaContent(html, "twitter:image"), base);
+  return { logo, banner };
+}
+
 /** Lines that change without the business changing anything (dates, counters, cookie notices). */
 const VOLATILE = /(©|copyright|all rights reserved|cookie|last updated|updated (on|at)|\b\d+\s+(minutes?|hours?|days?)\s+ago\b|\b(today|yesterday)\b|visitors?|page views?)/i;
 

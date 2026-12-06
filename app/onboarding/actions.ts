@@ -15,6 +15,7 @@ import { avatarsFor } from "@/lib/avatars";
 import { normaliseSite } from "@/lib/business/site";
 import { allowLocal } from "@/lib/business/fetch";
 import { attachWebsite } from "@/lib/business/site-setup";
+import { keepSiteImages } from "@/lib/business/site-images";
 import { safeNext } from "@/lib/next-path";
 import { registerAccountEmail } from "@/lib/people/matching";
 import { handleCandidates } from "@/lib/onboarding/details";
@@ -105,6 +106,8 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
     try { await commitAvatar(agent.id, user.actorId ?? user.id, image, parsed.data.avatar); }
     catch (error) { await db.from("agents").delete().eq("id", agent.id); after(pruneAvatarFiles); return { error: error instanceof Error ? error.message : "Couldn't save your avatar." }; }
   }
+  // The website's own logo and banner, if kept at "Fill in from it" (fetched again here, never taken from the form).
+  if (isBusiness && websiteUrl) await keepSiteImages(agent.id, user.actorId ?? user.id, websiteUrl, form, Boolean(image));
   after(pruneAvatarFiles);
   await db.from("onboarding_state").insert({ user_id: user.id });
 

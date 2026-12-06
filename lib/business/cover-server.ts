@@ -12,7 +12,11 @@ import { COVER_HEIGHT, COVER_WIDTH, coverUrl } from "./public-page";
  */
 export async function decodeCover(file: File): Promise<Buffer> {
   if (!file.size || file.size > AVATAR_SOURCE_BYTES) throw new Error("Choose an image under 10 MB.");
-  const body = Buffer.from(await file.arrayBuffer());
+  return coverFromBytes(Buffer.from(await file.arrayBuffer()));
+}
+
+/** The same checks and re-encoding for any bytes (an upload, or the picture a business's website shares). */
+export async function coverFromBytes(body: Buffer): Promise<Buffer> {
   const type = await fileTypeFromBuffer(body).catch(() => undefined);
   if (!type || !["image/jpeg", "image/png", "image/webp"].includes(type.mime)) throw new Error("Choose a JPG, PNG or WebP image.");
   try {

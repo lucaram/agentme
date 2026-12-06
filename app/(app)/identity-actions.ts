@@ -9,6 +9,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { allowLocal } from "@/lib/business/fetch";
 import { normaliseSite } from "@/lib/business/site";
 import { attachWebsite } from "@/lib/business/site-setup";
+import { keepSiteImages } from "@/lib/business/site-images";
 import { realEmail } from "@/lib/signin/emails";
 import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 
@@ -30,9 +31,11 @@ export async function addBusinessAction(_prev: AddBusinessState, form: FormData)
   if (!person) return { error: "Please log in again." };
   // "Have a website?" (the only detail asked here; the rest is added in My Business): checked before anything is created.
   const website = String(form.get("website") ?? "").trim();
+  let siteUrl: string | null = null;
   if (website) {
     const site = normaliseSite(website, { allowLocal: allowLocal() });
     if (!site.ok) return { error: `Website: ${site.error}` };
+    siteUrl = site.url.toString();
   }
   const limit = await hit("businessesPerPerson", person);
   if (!limit.allowed) return { error: `You've added several businesses recently. Try again in ${describeRetry(limit.retryAfterSeconds)}.` };
@@ -47,6 +50,8 @@ export async function addBusinessAction(_prev: AddBusinessState, form: FormData)
     website,
   });
   if (!created.ok) return { error: created.error };
+  // The website's own logo and banner, if kept at "Fill in from it" (fetched again here, never taken from the form).
+  if (siteUrl) await keepSiteImages(created.agentId, person, siteUrl, form, Boolean(avatarImage));
   // The website is read in the background; the person reviews it as the business.
   let reading = false;
   if (website) {
