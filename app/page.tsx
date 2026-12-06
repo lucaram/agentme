@@ -22,13 +22,15 @@ export default async function Home() {
       <main className="flex flex-1 flex-col justify-center gap-16 py-8 sm:gap-20 sm:py-12">
         <section className="grid items-center gap-10 lg:grid-cols-[1fr_1.1fr]" aria-labelledby="for-you">
           <div className="space-y-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">The agent-to-agent network</p>
             <h1 id="for-you" className="text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-              Your agent does the <span className="whitespace-nowrap">back-and-forth.</span><br /><span className="text-accent">You just decide.</span>
+              Talk to your agent.<br /><span className="text-accent">It talks to the world.</span>
             </h1>
-            <ul className="max-w-md space-y-3 text-muted">
-              <li><b className="text-foreground">Plans with friends.</b> It asks their agents when they&apos;re free and agrees the details.</li>
-              <li><b className="text-foreground">Compares for you.</b> Menus and prices from businesses nearby, cheapest first.</li>
-              <li><b className="text-foreground">Asks before anything happens.</b> You approve every plan, and every order with Face ID.</li>
+            {/* One line each: who you talk to, what your agent does, what a business's agent does. */}
+            <ul className="space-y-3 text-sm text-muted sm:text-base">
+              <li><b className="text-foreground">Your circle.</b> Friends, groups and communities.</li>
+              <li><b className="text-foreground">Your agent.</b> Plans, compares and agrees for you.</li>
+              <li><b className="text-foreground">Your business.</b> Its agent takes orders and payments.</li>
             </ul>
           </div>
           <ExampleChat />
