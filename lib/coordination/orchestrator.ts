@@ -35,6 +35,7 @@ import { asksToPassOn, claimsAction, honestReply, passOnReply } from "@/lib/agen
 import { quoteContext, withReplyContext } from "@/lib/social/quote";
 import type { ReplyInfo } from "@/lib/social/quote-server";
 import { compareBusinesses } from "@/lib/compare/run";
+import { findNearby } from "@/lib/discovery/find";
 import { MIN_COMPARE } from "@/lib/compare/comparison";
 import { filesBlock, noteFiles, threadFileNotes, type AgentFile, type FileNotes } from "@/lib/agents/files";
 import { waysOf, waysText, type Way } from "@/lib/business/booking";
@@ -170,6 +171,8 @@ export async function handleOwnerMessage(opts: {
     // Public facts (weather, news, a score, a review) are looked up, with sources; everything else is a chat.
     // An order to a business named without its @ ("…from Trattoria"): only one you know, or it asks which.
     if (!files && (await orderByName({ buyer: agent, conversationId, text }))) return;
+    // "Cheapest Margherita near me": the businesses on AGENTME that have it, nearby, asked at once (a comparison).
+    if (!files && (await findNearby({ agent, conversationId, text, here: opts.here }))) return;
     if (!(await answerFromWeb(agent, userId, conversationId, text, opts.here, opts.reply?.text))) await replyToOwner(agent, userId, conversationId, text, replyCtx, opts.here);
     // A business named without its @ in a question: offer to ask its agent (only if you tap).
     return offerToAskBusiness(agent, conversationId, text);

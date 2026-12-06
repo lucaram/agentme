@@ -35,6 +35,14 @@ export function nearestPlace(places: readonly Place[], lat: number, lon: number,
   return best && bestKm <= maxKm ? { name: best[0], country: best[1], km: Math.round(bestKm) } : null;
 }
 
+/** Kilometres between two points on the globe (great-circle distance). */
+export function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 /** "Falkirk, United Kingdom": enough for a search to know which Falkirk. */
 export function townLabel(place: { name: string; country: string }): string {
   let country = place.country;
