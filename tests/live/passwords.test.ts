@@ -13,8 +13,8 @@ import { demoAccount, mustSetUpFaceId } from "@/lib/signin/passwords";
 const made: string[] = [];
 const password = "a-good-password-1";
 const client = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
-const account = async (email: string) => {
-  const { data, error } = await admin().auth.admin.createUser({ email, password, email_confirm: true });
+const account = async (email: string, demo = false) => {
+  const { data, error } = await admin().auth.admin.createUser({ email, password, email_confirm: true, ...(demo ? { app_metadata: { demo: true } } : {}) });
   if (error) throw error;
   made.push(data.user.id);
   return data.user.id;
@@ -35,23 +35,31 @@ describe.skipIf(!dbUp)("passwords, retired", () => {
     expect(await signsIn(email, "another-password-2")).toBe(false);
   });
 
-  it("an email account signs in with its password until it sets up Face ID; then the password is gone for good", async () => {
+  it("an email account keeps the password it had for one last sign-in, never a new one; with Face ID it's gone", async () => {
     const email = `old-${tag()}@example.test`;
     const id = await account(email);
     const session = client();
     expect((await session.auth.signInWithPassword({ email, password })).error).toBeNull(); // one last time
-    await addFaceId(id);
-    expect(await signsIn(email)).toBe(false);
-    // Someone with that session sets a new password through Supabase directly: it doesn't stick either.
+    // Someone with that session sets their own password through Supabase directly: it doesn't stick.
     await session.auth.updateUser({ password: "attacker-chosen-3" });
     expect(await signsIn(email, "attacker-chosen-3")).toBe(false);
+    await admin().auth.admin.updateUserById(id, { password: "admin-chosen-4" });
+    expect(await signsIn(email, "admin-chosen-4")).toBe(false);
+    expect(await signsIn(email)).toBe(true);
+    await addFaceId(id);
+    expect(await signsIn(email)).toBe(false);
   });
 
-  it("demo accounts (@agentme.test) keep their password, Face ID or not", async () => {
+  it("demo accounts (marked by the server) keep their password, Face ID or not; the address alone isn't enough", async () => {
     const email = `demo-${tag()}@agentme.test`;
-    const id = await account(email);
+    const id = await account(email, true);
     await addFaceId(id);
     expect(await signsIn(email)).toBe(true);
+    await admin().auth.admin.updateUserById(id, { password: "a-new-demo-password" });
+    expect(await signsIn(email, "a-new-demo-password")).toBe(true);
+    const unmarked = `lookalike-${tag()}@agentme.test`;
+    await addFaceId(await account(unmarked));
+    expect(await signsIn(unmarked)).toBe(false);
   });
 });
 

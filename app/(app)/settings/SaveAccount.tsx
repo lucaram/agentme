@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
-import type { PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import { beginSaveGuestAction, finishSaveGuestAction } from "@/app/(auth)/device-actions";
 import { deviceMessage, keepKey, markSignedOut, newDeviceKey, signWith, unlockName } from "@/lib/client/device-key";
 
@@ -22,9 +22,12 @@ export function SaveAccount() {
     if (!key) { setBusy(false); return setError("This browser can't keep a key (a private window?). Try another browser."); }
     const begun = await beginSaveGuestAction();
     if ("error" in begun) { setBusy(false); return setError(begun.error); }
-    let response;
+    let response: AuthenticationResponseJSON | RegistrationResponseJSON;
     try {
-      response = await startRegistration({ optionsJSON: begun.options as PublicKeyCredentialCreationOptionsJSON });
+      // Usually a new passkey; a guest who already has one (a full account) confirms with it.
+      response = begun.kind === "authenticate"
+        ? await startAuthentication({ optionsJSON: begun.options as PublicKeyCredentialRequestOptionsJSON })
+        : await startRegistration({ optionsJSON: begun.options as PublicKeyCredentialCreationOptionsJSON });
     } catch {
       return setBusy(false); // cancelled
     }

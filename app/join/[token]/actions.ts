@@ -78,7 +78,7 @@ export async function joinAsGuestAction(token: string, _prev: JoinState, form: F
     conversationId: conv.id,
     from: "agent",
     agentId: agent.id,
-    content: `Hi ${parsed.data.display_name}! I'm @${handle.handle}, your agent. You joined ${invite.organiser.display_name}'s plan as a guest. To keep your account on other devices, save it with an email in Settings.`,
+    content: `Hi ${parsed.data.display_name}! I'm @${handle.handle}, your agent. You joined ${invite.organiser.display_name}'s plan as a guest. To keep your account, save it with Face ID in Settings → Profile & account.`,
   });
   const result = await joinPlan(token, user.id, agent);
   if (!result.ok) return { error: result.error };

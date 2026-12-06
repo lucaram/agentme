@@ -85,7 +85,8 @@ async function main() {
   await deleteExisting(PEOPLE.map((p) => p.email));
   const agents = {};
   for (const p of PEOPLE) {
-    const { data: created, error } = await db.auth.admin.createUser({ email: p.email, password: PASSWORD, email_confirm: true });
+    // A demo account (only the server can mark one): it keeps its password, used on a development computer only.
+    const { data: created, error } = await db.auth.admin.createUser({ email: p.email, password: PASSWORD, email_confirm: true, app_metadata: { demo: true } });
     if (error) throw error;
     const userId = created.user.id;
     const { data: agent, error: agentError } = await db
