@@ -11,39 +11,34 @@ vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("@/lib/business/site-setup", () => ({ attachWebsite: vi.fn(async () => ({ ok: true })) }));
 
-describe.skipIf(!dbUp)("onboarding saves optional details and guards setup state", () => {
+describe.skipIf(!dbUp)("onboarding: just a name and @address (plus a business's website), and setup state", () => {
   let f: Awaited<ReturnType<typeof onboardingFixture>>;
   beforeEach(async () => { f = await onboardingFixture(); const user = await f.user(); auth.user = { ...user, emailConfirmed: true, isAnonymous: false }; });
   afterEach(async () => { await f.cleanup(); });
   const form = (values: Record<string, string>) => { const data = new FormData(); for (const [key, value] of Object.entries(values)) data.set(key, value); return data; };
 
-  it("saves personal fields privately by default, honours chosen sharing and never shares notes", async () => {
+  it("a personal agent from a name and @address alone: nothing about them is saved yet, and the invite is kept", async () => {
     const { createAgent } = await import("@/app/onboarding/actions");
-    await expect(createAgent(undefined, form({ type: "personal", display_name: "New Person", handle: `person_${f.tag}`, avatar: AVATARS[0], availability: "Saturday evenings", food: "Vegetarian", notes: "Private condition", share_food: "on", share_notes: "on", next: "/contacts?invite=accepted" }))).rejects.toThrow("redirect:/contacts?invite=accepted");
+    // Fields an older form (or a crafted request) might send are ignored: details are added later, in Settings.
+    await expect(createAgent(undefined, form({ type: "personal", display_name: "New Person", handle: `person_${f.tag}`, avatar: AVATARS[0], availability: "Saturday evenings", notes: "Private condition", next: "/contacts?invite=accepted" }))).rejects.toThrow("redirect:/contacts?invite=accepted");
     const { data: agent } = await f.db.from("agents").select("id").eq("owner_id", auth.user.id).single();
-    const { data: facts } = await f.db.from("agent_facts").select("category,value,disclosure").eq("agent_id", agent!.id);
-    expect(facts).toEqual(expect.arrayContaining([
-      { category: "availability", value: "Saturday evenings", disclosure: "private" },
-      { category: "food", value: "Vegetarian", disclosure: "contacts" },
-      { category: "notes", value: "Private condition", disclosure: "private" },
-    ]));
+    expect((await f.db.from("agent_facts").select("id").eq("agent_id", agent!.id)).data).toEqual([]);
+    const { data: welcome } = await f.db.from("messages").select("content").eq("sender_agent_id", agent!.id);
+    expect(welcome?.[0]?.content).toContain("Tell me when you're usually free");
     expect(TOPICS.every((topic) => !topic.shareByDefault)).toBe(true);
   });
 
-  it("rejects incomplete or overlong optional details before creating anything", async () => {
+  it("a website that can't be used stops sign-up before anything is created", async () => {
     const { createAgent } = await import("@/app/onboarding/actions");
-    const data = form({ type: "business", display_name: "New Business", handle: `biz_${f.tag}`, avatar: BUSINESS_AVATARS[0], faq_q_1: "Do you allow dogs?" });
-    expect(await createAgent(undefined, data)).toMatchObject({ error: expect.stringContaining("both") });
-    data.set("faq_a_1", "Yes"); data.set("description", "x".repeat(501));
-    expect(await createAgent(undefined, data)).toMatchObject({ error: expect.stringContaining("500") });
+    expect(await createAgent(undefined, form({ type: "business", display_name: "New Business", handle: `biz_${f.tag}`, avatar: BUSINESS_AVATARS[0], website: "not a website" }))).toMatchObject({ error: expect.stringMatching(/^Website:/) });
     expect((await f.db.from("agents").select("id").eq("owner_id", auth.user.id)).data).toEqual([]);
   });
 
-  it("stores one business website and all supplied fields without forcing review or losing an invite", async () => {
+  it("stores a business's website (the one detail asked) without forcing review or losing an invite", async () => {
     const { createAgent } = await import("@/app/onboarding/actions");
-    await expect(createAgent(undefined, form({ type: "business", display_name: "New Business", handle: `biz_${f.tag}`, avatar: BUSINESS_AVATARS[0], description: "Neighbourhood cafe.", hours: "Tue–Sun 9–17", faq_q_1: "Dogs?", faq_a_1: "Welcome.", website: "cafe.example/menu/", next: "/groups?invitation=join" }))).rejects.toThrow("redirect:/groups?invitation=join");
+    await expect(createAgent(undefined, form({ type: "business", display_name: "New Business", handle: `biz_${f.tag}`, avatar: BUSINESS_AVATARS[0], description: "Ignored now.", website: "cafe.example/menu/", next: "/groups?invitation=join" }))).rejects.toThrow("redirect:/groups?invitation=join");
     const { data: agent } = await f.db.from("agents").select("id,business_info").eq("owner_id", auth.user.id).single();
-    expect(agent!.business_info).toMatchObject({ about: "Neighbourhood cafe.", description: "Neighbourhood cafe.", hours: "Tue–Sun 9–17", website: "https://cafe.example/menu/", faqs: [{ q: "Dogs?", a: "Welcome." }] });
+    expect(agent!.business_info).toEqual({ about: "", faqs: [], website: "https://cafe.example/menu/" });
     expect((await f.db.from("business_managers").select("role").eq("business_agent_id", agent!.id).single()).data?.role).toBe("owner");
     expect((await f.db.from("onboarding_state").select("dismissed_at").eq("user_id", auth.user.id).single()).data).toEqual({ dismissed_at: null });
   });

@@ -8,7 +8,7 @@ export function AddBusinessIntro({ guest }: { guest: boolean }) {
       <div>
         <h1 className="text-lg font-semibold">Add a business</h1>
         <p className="text-sm text-muted">
-          Give your business its own agent. Switch between your personal account and business at the top of the screen. Extra details are optional.
+          Give your business its own agent: a name and an @address are all it takes; the rest you add in My Business. Switch between your personal account and business at the top of the screen.
         </p>
       </div>
       {guest ? (

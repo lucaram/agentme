@@ -28,7 +28,6 @@ test("paste your website: sign-up fills itself in, the agent learns the site, th
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Create your agent" })).toBeVisible();
   await page.getByRole("radio", { name: /Business/ }).click();
-  await page.getByTestId("optional-details").locator("summary").first().click();
 
   // 1. One box: the form fills itself in from the homepage.
   await page.getByLabel(/Have a website/).fill(`${baseURL}/demo/site/index.html`);

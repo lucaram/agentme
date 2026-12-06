@@ -1,6 +1,6 @@
 "use server";
 
-import { MAX_BUSINESS_NAME, MIN_NAME, SIGNUP_LIMITS, maxNameFor } from "@/lib/social/limits";
+import { MAX_BUSINESS_NAME, MIN_NAME, maxNameFor } from "@/lib/social/limits";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
@@ -17,7 +17,7 @@ import { allowLocal } from "@/lib/business/fetch";
 import { attachWebsite } from "@/lib/business/site-setup";
 import { safeNext } from "@/lib/next-path";
 import { registerAccountEmail } from "@/lib/people/matching";
-import { businessSignupDetails, handleCandidates } from "@/lib/onboarding/details";
+import { handleCandidates } from "@/lib/onboarding/details";
 
 export async function suggestAvailableHandle(name: string): Promise<{ ok: boolean; handle: string; message: string }> {
   await requireUser(); const candidates = handleCandidates(typeof name === "string" ? name.slice(0, 80) : "user");
@@ -46,20 +46,7 @@ const Base = z.object({
   avatar: z.string(),
 });
 
-const shareFlag = (v: FormDataEntryValue | null) => (v === "on" ? "contacts" : "private") as "contacts" | "private";
 const optional = (v: FormDataEntryValue | null) => (typeof v === "string" && v.trim() ? v.trim() : null);
-
-/** The optional details, checked against the same limits the form shows (an error, never a silent cut). */
-function checkDetails(form: FormData, isBusiness: boolean): string | null {
-  const tooLong = (field: string, max: number) => (optional(form.get(field))?.length ?? 0) > max;
-  if (!isBusiness) {
-    for (const [field, label] of [["availability", "Usual availability"], ["food", "Food preferences"], ["notes", "Private notes"]] as const) {
-      if (tooLong(field, SIGNUP_LIMITS.fact)) return `Keep "${label}" to ${SIGNUP_LIMITS.fact} characters.`;
-    }
-    return null;
-  }
-  const details = businessSignupDetails(form); return details.ok ? null : details.error;
-}
 
 export type OnboardingState = { error?: string } | undefined;
 
@@ -80,11 +67,7 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
   if (!handle.ok) return { error: handle.reason };
 
   const isBusiness = parsed.data.type === "business";
-  const detailsError = checkDetails(form, isBusiness);
-  if (detailsError) return { error: detailsError };
-  const business = businessSignupDetails(form);
-  if (isBusiness && !business.ok) return { error: business.error };
-  // "Have a website?": checked before anything is created; read once the agent exists.
+  // "Have a website?" (the only detail asked at sign-up): checked before anything is created; read once the agent exists.
   const website = isBusiness ? optional(form.get("website")) : null;
   let websiteUrl: string | null = null;
   if (website) {
@@ -92,7 +75,6 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
     if (!site.ok) return { error: `Website: ${site.error}` };
     websiteUrl = site.url.toString();
   }
-  const details = isBusiness && business.ok ? business.details : null;
 
   let image: Buffer | null;
   try { image = await prepareAvatar(form, user.actorId ?? user.id); } catch (error) { return { error: error instanceof Error ? error.message : "Couldn't prepare your avatar." }; }
@@ -107,10 +89,7 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
       type: parsed.data.type,
       // Businesses answer anyone's questions; people only hear from contacts.
       contact_policy: isBusiness ? "anyone" : "contacts_only",
-      bio: details?.description?.slice(0, 280) ?? null,
-      business_info: isBusiness
-        ? asJson({ about: details?.description ?? "", description: details?.description, hours: details?.hours, faqs: details?.faqs ?? [], ...(websiteUrl ? { website: websiteUrl } : {}) })
-        : asJson({}),
+      business_info: isBusiness ? asJson({ about: "", faqs: [], ...(websiteUrl ? { website: websiteUrl } : {}) }) : asJson({}),
     })
     .select("id")
     .single();
@@ -127,21 +106,6 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
     try { await commitAvatar(agent.id, user.actorId ?? user.id, image, parsed.data.avatar); }
     catch (error) { await db.from("agents").delete().eq("id", agent.id); after(pruneAvatarFiles); return { error: error instanceof Error ? error.message : "Couldn't save your avatar." }; }
   }
-  if (!isBusiness) {
-    const facts = (["availability", "food", "notes"] as const)
-      .map((category) => ({
-        agent_id: agent.id,
-        category,
-        value: optional(form.get(category)),
-        // Notes are never shareable from onboarding.
-        disclosure: category === "notes" ? ("private" as const) : shareFlag(form.get(`share_${category}`)),
-      }))
-      .filter((f): f is typeof f & { value: string } => f.value !== null);
-    if (facts.length) {
-      const saved = await db.from("agent_facts").insert(facts);
-      if (saved.error) { await db.from("agents").delete().eq("id", agent.id); return { error: "Couldn't save your optional details. Please try again." }; }
-    }
-  }
   after(pruneAvatarFiles);
   await db.from("onboarding_state").insert({ user_id: user.id });
 
@@ -154,7 +118,7 @@ export async function createAgent(_prev: OnboardingState, form: FormData): Promi
     agentId: agent.id,
     content: isBusiness
       ? `Hi! I'm @${handle.handle}, your business agent. I answer visitors' questions using only the information you gave me, and I never take bookings or payments.`
-      : `Hi ${parsed.data.display_name}! I'm @${handle.handle}, your agent. Connect with friends, then ask me something like "Arrange dinner with @marco on Saturday evening".`,
+      : `Hi ${parsed.data.display_name}! I'm @${handle.handle}, your agent. Tell me when you're usually free or what you like to eat, and I'll offer to remember it (you choose who sees it). Connect with friends, then ask me something like "Arrange dinner with @marco on Saturday evening".`,
   });
   // Read in the background; the owner can review and publish later in My Business.
   if (website) {

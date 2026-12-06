@@ -126,16 +126,17 @@ test("add a business from a personal account and switch between the two", async 
   await expect(form.getByText(`@gina_bakery_${id} is available.`)).toBeVisible();
   await form.getByTestId("avatar-choice").locator("summary").click();
   await form.getByRole("button", { name: "Avatar ☕" }).click();
-  await form.getByTestId("optional-details").locator("summary").first().click();
-  await form.getByLabel("About your business", { exact: true }).fill("Sourdough and pastries in Hackney. Open daily 7–15.");
   await form.getByRole("button", { name: "Create business" }).click();
 
-  // Now acting as the business, in its own My Agent.
+  // Now acting as the business, in its own My Agent; its details are added in My Business.
   await expect(page).toHaveURL(/\/chats\//);
   await expect(switcher).toContainText("Business");
   await expect(page.getByRole("navigation").first().getByRole("link", { name: "My Business" })).toBeVisible();
   await page.goto("/business");
-  await openSection(page, "fold-own-words");
+  const about = await openSection(page, "fold-own-words");
+  await about.getByRole("textbox", { name: /About your business/ }).fill("Sourdough and pastries in Hackney. Open daily 7–15.");
+  await about.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(about.getByRole("status")).toContainText("Saved");
   await expect(page.getByRole("textbox", { name: /About your business/ })).toHaveValue(/Sourdough and pastries/);
 
   // A visitor asks something the business didn't say: it waits for the business, not for Gina's personal account.

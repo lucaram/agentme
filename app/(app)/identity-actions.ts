@@ -9,7 +9,6 @@ import { adminClient } from "@/lib/supabase/admin";
 import { allowLocal } from "@/lib/business/fetch";
 import { normaliseSite } from "@/lib/business/site";
 import { attachWebsite } from "@/lib/business/site-setup";
-import { businessSignupDetails } from "@/lib/onboarding/details";
 import { realEmail } from "@/lib/signin/emails";
 import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 
@@ -29,9 +28,7 @@ export async function addBusinessAction(_prev: AddBusinessState, form: FormData)
   if (user.isAnonymous || agent.guest) return { error: "Save your account first (Settings), then add your business." };
   const person = await realPerson(user, agent);
   if (!person) return { error: "Please log in again." };
-  const details = businessSignupDetails(form);
-  if (!details.ok) return { error: details.error };
-  // "Have a website?": checked before anything is created.
+  // "Have a website?" (the only detail asked here; the rest is added in My Business): checked before anything is created.
   const website = String(form.get("website") ?? "").trim();
   if (website) {
     const site = normaliseSite(website, { allowLocal: allowLocal() });
@@ -46,9 +43,7 @@ export async function addBusinessAction(_prev: AddBusinessState, form: FormData)
     name: String(form.get("name") ?? ""),
     handle: String(form.get("handle") ?? ""),
     avatar: String(form.get("avatar") ?? ""),
-    about: details.details.description ?? "",
-    hours: details.details.hours,
-    faqs: details.details.faqs,
+    about: "",
     website,
   });
   if (!created.ok) return { error: created.error };

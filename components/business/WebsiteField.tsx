@@ -33,7 +33,7 @@ export function WebsiteField({ onFilled }: { onFilled: (fill: WebsiteFill) => vo
         <label className="label" htmlFor="website">
           🌐 Have a website? <span className="font-normal text-muted">· optional</span>
         </label>
-        <p className="hint">Your agent reads key pages after signup; review and publish the findings when you&apos;re ready.</p>
+        <p className="hint">Paste it to fill in this form. Your agent then reads your site, and you review what it learned before customers see it.</p>
       </div>
       <div className="flex gap-2">
         <input
