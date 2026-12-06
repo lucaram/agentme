@@ -14,7 +14,7 @@ import { relyingParty } from "@/lib/passkeys/webauthn";
 import {
   MAX_ATTEMPTS, NO_TRUSTED, OWNER_RECOVERY_WAIT_MS, RECOVERY_WAIT_MS, answerTrustedRequest, beginFinishRecovery, cancelRecovery, chooseTrustedPerson, completeRecovery,
   enterRecoveryCode, finishRecovery, giveRecoveryCode, helpingFor, possibleHelpers, recoveriesOf, recoveriesToHelp, recoveryChallenge, recoveryStatus, refuseRecovery,
-  startRecovery, trustedPeopleOf,
+  removeTrustedPerson, startRecovery, trustedPeopleOf,
 } from "@/lib/signin/recovery";
 
 const made: string[] = [];
@@ -174,6 +174,20 @@ describe.skipIf(!dbUp)("getting back in with a trusted person", () => {
     expect((await db().from("passkeys").select("credential_id, backed_up").eq("user_id", owner.id)).data).toEqual([{ credential_id: passkey.credential_id, backed_up: true }]);
     expect(await recoveryStatus(recovery.recoveryId)).toEqual({ status: "done" });
     expect(await completeRecovery(recovery.recoveryId, newPasskey())).toMatchObject({ error: expect.any(String) });
+  });
+
+  it("someone you no longer trust: what they vouched for stops; a code they gave stops working", async () => {
+    const [owner, helper, other] = [await person(), await person(), await person()];
+    await trust(owner, helper); await trust(owner, other);
+    const vouched = await ask(owner.handle);
+    await enter(vouched, await codeFor(helper, vouched.recoveryId));
+    const pending = await ask(owner.handle);
+    const unused = await codeFor(other, pending.recoveryId);
+    const [helperRow, otherRow] = await trustedPeopleOf(owner.id);
+    await removeTrustedPerson(owner.id, helperRow.id);
+    expect(await recoveryStatus(vouched.recoveryId)).toEqual({ status: "cancelled" });
+    expect(await answerTrustedRequest(other.id, otherRow.id, false)).toEqual({ ok: true }); // they stop helping
+    expect(await enter(pending, unused)).toMatchObject({ error: expect.stringMatching(/no code yet/) });
   });
 
   it("refused: an unknown @address, an account without trusted people, a key signed by another key", async () => {

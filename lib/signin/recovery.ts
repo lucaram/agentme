@@ -127,10 +127,16 @@ export async function chooseTrustedPerson(userId: string, helperUserId: unknown)
   return { ok: true };
 }
 
+/** You no longer trust them: a recovery they vouched for (a code they gave) stops too. */
 export async function removeTrustedPerson(userId: string, id: unknown): Promise<void> {
   if (!Uuid.safeParse(id).success) return;
-  const { data } = await adminClient().from("trusted_people").delete().eq("id", String(id)).eq("user_id", userId).select("helper_id").maybeSingle();
-  if (data) await bump(data.helper_id);
+  const db = adminClient();
+  const { data } = await db.from("trusted_people").delete().eq("id", String(id)).eq("user_id", userId).select("helper_id").maybeSingle();
+  if (!data) return;
+  await db.from("account_recoveries").update({ status: "cancelled", ended_at: now(), ended_by: "owner", code_hash: null })
+    .eq("user_id", userId).eq("helper_id", data.helper_id).in("status", ["asking", "waiting"]);
+  await bump(data.helper_id);
+  await bump(userId);
 }
 
 /** People who chose you: their requests to accept, and those you help. */
@@ -158,6 +164,8 @@ export async function answerTrustedRequest(helperId: string, id: unknown, accept
     }
   } else {
     await db.from("trusted_people").delete().eq("id", row.id);
+    // A code they gave and nobody has used yet stops working (a recovery already under way still alerts the person).
+    await db.from("account_recoveries").update({ code_hash: null }).eq("user_id", row.user_id).eq("helper_id", helperId).eq("status", "asking");
     await note(row.user_id, row.accepted_at ? `${name} is no longer one of your trusted people.` : `${name} declined to be your trusted person.`);
   }
   await bump(row.user_id);
@@ -319,7 +327,7 @@ export async function completeRecovery(recoveryId: string, passkey: NewPasskey):
   const saved = await saveDeviceKey(r.user_id, { jwk: jwk.data, label: r.label });
   if ("error" in saved) return saved;
   const helper = await nameOf(r.helper_id);
-  await note(r.user_id, `🔑 You're back in on your new ${r.label}${helper ? `, with ${helper}'s help` : ""}. Your other devices were signed out.`);
+  await note(r.user_id, `🔑 You're back in on your new ${r.label}${helper ? `, with ${helper}'s help` : ""}. Your other devices were signed out. If someone could still unlock a lost one, remove its passkey in Settings → Passkeys.`);
   await bumpAll(r.user_id);
   return { userId: r.user_id, keyId: saved.keyId };
 }

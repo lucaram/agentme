@@ -47,7 +47,7 @@ export function RecoverySettings({ backup, trusted, candidates, helping, max }: 
                   <span className="block font-medium">{t.name} <span className="font-normal text-muted">@{t.handle}</span></span>
                   <span className={`block text-xs ${t.accepted ? "text-accent" : "text-muted"}`}>{t.accepted ? "✓ Can help you get back in" : `Waiting for ${t.name} to accept`}</span>
                 </span>
-                <button type="button" className="text-xs text-danger hover:underline disabled:opacity-40" disabled={pending} onClick={() => act(() => removeTrustedPersonAction(t.id))}>Remove</button>
+                <button type="button" className="text-xs text-danger hover:underline disabled:opacity-40" disabled={pending} onClick={() => act(() => withFaceId(() => removeTrustedPersonAction(t.id)))}>Remove</button>
               </li>
             ))}
           </ul>

@@ -51,7 +51,10 @@ const namedHere = async (device: NewDevice): Promise<NewDevice> => ({ ...device,
 async function signedIn(userId: string, keyId: string | null, withFaceId = false, endOthers = false): Promise<SignedIn | Err> {
   const started = await startSession(userId, await createClient());
   if ("error" in started) return started;
-  if (endOthers && started.accessToken) await adminClient().auth.admin.signOut(started.accessToken, "others");
+  if (endOthers) {
+    const { error } = started.accessToken ? await adminClient().auth.admin.signOut(started.accessToken, "others") : { error: new Error("no access token") };
+    if (error) console.error("ending other sessions failed", error.message);
+  }
   // Signed in with Face ID: that counts for important changes and the app lock, for a few minutes.
   if (withFaceId && started.sessionId) await recordFaceId(started.sessionId, userId);
   await forgetPerson();

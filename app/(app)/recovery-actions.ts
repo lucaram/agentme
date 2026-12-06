@@ -39,9 +39,12 @@ export async function chooseTrustedPersonAction(helperUserId: string) {
   return result;
 }
 
-export async function removeTrustedPersonAction(id: string): Promise<{ ok: true } | Err> {
+/** Also an important change (Face ID): otherwise whoever has a lost device open could take your way back in away. */
+export async function removeTrustedPersonAction(id: string) {
   const who = await person();
   if ("error" in who) return who;
+  const need = await needsFaceId();
+  if (need) return need;
   await removeTrustedPerson(who.personId, id);
   revalidatePath("/settings");
   return { ok: true };
