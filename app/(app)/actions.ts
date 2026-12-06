@@ -44,7 +44,7 @@ import { tellOwner } from "@/lib/requests/notify";
 import { canPost, type ConvRow } from "@/lib/social/shared";
 import { handOverIfOwnerLeft } from "@/lib/social/groups";
 import { answerMentions } from "@/lib/social/businesses";
-import { MIN_NAME, maxNameFor } from "@/lib/social/limits";
+import { MAX_NAME, MIN_NAME } from "@/lib/social/limits";
 import { avatarsFor } from "@/lib/avatars";
 import { DM_CLOSED, dmState } from "@/lib/people/dm";
 import { guardCommunityPost } from "@/lib/social/guard-server";
@@ -548,7 +548,7 @@ export async function saveSettings(form: FormData) {
   const db = adminClient();
   const policy = z.enum(["contacts_only", "anyone", "nobody"]).safeParse(form.get("contact_policy"));
   const groupPolicy = z.enum(["contacts", "nobody"]).safeParse(form.get("group_add_policy"));
-  const typedName = String(form.get("display_name") ?? "").trim().slice(0, maxNameFor(agent.type));
+  const typedName = String(form.get("display_name") ?? "").trim().slice(0, MAX_NAME);
   const displayName = typedName.length >= MIN_NAME ? typedName : "";
   const pickedAvatar = String(form.get("avatar") ?? "");
   const avatar = avatarsFor(agent.type, agent.avatar).includes(pickedAvatar) ? pickedAvatar : null;

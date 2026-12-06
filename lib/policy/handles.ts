@@ -1,4 +1,9 @@
+/** An @address: typed in every mention, shown in headers and links, unique (short enough not to be grabbed in bulk). */
+export const HANDLE_MIN = 3;
+export const HANDLE_MAX = 20;
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/;
+/** Said before anyone types (sign-up, joining as a guest). */
+export const HANDLE_RULE = `${HANDLE_MIN}–${HANDLE_MAX} characters: lowercase letters, numbers and _. It can't be changed later.`;
 
 const RESERVED = new Set([
   "admin", "agent", "agentme", "api", "help", "login", "logout", "me", "root",
@@ -14,8 +19,8 @@ export type HandleCheck = { ok: true; handle: string } | { ok: false; handle: st
 
 export function validateHandle(input: string): HandleCheck {
   const handle = normalizeHandle(input);
-  if (handle.length < 3) return { ok: false, handle, reason: "At least 3 characters." };
-  if (handle.length > 20) return { ok: false, handle, reason: "At most 20 characters." };
+  if (handle.length < HANDLE_MIN) return { ok: false, handle, reason: `At least ${HANDLE_MIN} characters.` };
+  if (handle.length > HANDLE_MAX) return { ok: false, handle, reason: `At most ${HANDLE_MAX} characters.` };
   if (!HANDLE_PATTERN.test(handle)) {
     return { ok: false, handle, reason: "Use lowercase letters, numbers and underscores only." };
   }

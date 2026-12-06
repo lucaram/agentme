@@ -5,9 +5,9 @@ import { checkHandle, suggestAvailableHandle, type OnboardingState } from "@/app
 import { AvatarPicker } from "@/components/profile/AvatarPicker";
 import { Avatar } from "@/components/Avatar";
 import { avatarsFor } from "@/lib/avatars";
-import { maxNameFor, MIN_NAME } from "@/lib/social/limits";
+import { MAX_NAME, MIN_NAME } from "@/lib/social/limits";
 import { handleCandidates } from "@/lib/onboarding/details";
-import { normalizeHandle } from "@/lib/policy/handles";
+import { HANDLE_MAX, HANDLE_RULE, normalizeHandle } from "@/lib/policy/handles";
 import { NameField } from "@/components/NameField";
 import { WebsiteField, type WebsiteFill } from "@/components/business/WebsiteField";
 
@@ -45,18 +45,21 @@ export function AgentSetupForm({ type, submit, suggestedHandle = "", next = "", 
   }, [source, manual]);
 
   const fillFrom = (fill: WebsiteFill) => {
-    if (fill.name) setName(fill.name.slice(0, maxNameFor(type)));
+    if (fill.name) setName(fill.name.slice(0, MAX_NAME));
     if (avatarsFor(type).includes(fill.avatar)) setAvatar(fill.avatar);
   };
   const checked = status?.source === source && status.handle === shown;
   return <form action={action} className="space-y-5" aria-label={managed ? "Add a business" : "Create your agent"}>
     <input type="hidden" name="type" value={type} /><input type="hidden" name="avatar" value={avatar} /><input type="hidden" name="next" value={next} />
     {type === "business" && <WebsiteField onFilled={fillFrom} />}
-    <NameField id="display_name" name={managed ? "name" : "display_name"} label={type === "business" ? "Business name" : "Your name"} max={maxNameFor(type)} min={MIN_NAME} value={name} onValueChange={setName} />
+    <NameField id="display_name" name={managed ? "name" : "display_name"} label={type === "business" ? "Business name" : "Your name"} max={MAX_NAME} min={MIN_NAME} value={name} onValueChange={setName} />
     <div>
-      <label className="label" htmlFor="handle">Agent address <span className="font-normal text-muted">· required</span></label>
-      <div className="flex items-center gap-1"><span className="text-muted">@</span><input id="handle" name="handle" className="input" required value={shown} onChange={(e) => setManual(normalizeHandle(e.target.value))} autoCapitalize="none" autoComplete="off" maxLength={30} aria-describedby="handle-help" /></div>
-      <p id="handle-help" className="hint mt-1">Your unique @address. Check it now; it can&apos;t be changed later.</p>
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="label" htmlFor="handle">Agent address <span className="font-normal text-muted">· required</span></label>
+        <span className={`text-xs tabular-nums ${shown.length >= HANDLE_MAX - 3 ? "text-amber-600 dark:text-amber-400" : "text-muted"}`} data-testid="handle-counter" aria-live="polite">{shown.length} / {HANDLE_MAX}</span>
+      </div>
+      <div className="flex items-center gap-1"><span className="text-muted">@</span><input id="handle" name="handle" className="input" required value={shown} onChange={(e) => setManual(normalizeHandle(e.target.value).slice(0, HANDLE_MAX))} autoCapitalize="none" autoComplete="off" maxLength={HANDLE_MAX} aria-describedby="handle-help" /></div>
+      <p id="handle-help" className="hint mt-1">{HANDLE_RULE}</p>
       <p role="status" className={`mt-1 text-xs ${checked && !status.ok ? "text-danger" : "text-accent"}`}>{shown ? checked ? status.message : "Checking availability…" : "Suggested from your name."}</p>
     </div>
     <details className="rounded-xl border border-border p-3" data-testid="avatar-choice"><summary className="cursor-pointer text-sm"><Avatar value={avatar} className="mr-2 text-xl" />Change avatar</summary>

@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 import { AVATARS } from "@/lib/avatars";
-import { MAX_PERSON_NAME, MIN_NAME } from "@/lib/social/limits";
+import { MAX_NAME, MIN_NAME } from "@/lib/social/limits";
+import { HANDLE_MAX, HANDLE_MIN, HANDLE_RULE } from "@/lib/policy/handles";
 import { joinAsGuestAction, joinPlanAction, type JoinState } from "./actions";
 
 /** "Join plan" for people who already have an account. */
@@ -17,7 +18,7 @@ export function JoinButton({ token }: { token: string }) {
   );
 }
 
-const toHandle = (name: string) => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20);
+const toHandle = (name: string) => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, HANDLE_MAX);
 
 /** Guest: just a name (and an address), no email or password. */
 export function GuestForm({ token }: { token: string }) {
@@ -32,8 +33,8 @@ export function GuestForm({ token }: { token: string }) {
       <div>
         <div className="flex items-baseline justify-between gap-2">
           <label className="label" htmlFor="display_name">Your name <span className="font-normal text-muted">· required</span></label>
-          <span className={`text-xs tabular-nums ${name.length >= MAX_PERSON_NAME - 5 ? "text-amber-600 dark:text-amber-400" : "text-muted"}`}>
-            {name.length} / {MAX_PERSON_NAME}
+          <span className={`text-xs tabular-nums ${name.length >= MAX_NAME - 5 ? "text-amber-600 dark:text-amber-400" : "text-muted"}`}>
+            {name.length} / {MAX_NAME}
           </span>
         </div>
         <input
@@ -42,7 +43,7 @@ export function GuestForm({ token }: { token: string }) {
           name="display_name"
           required
           minLength={MIN_NAME}
-          maxLength={MAX_PERSON_NAME}
+          maxLength={MAX_NAME}
           autoComplete="given-name"
           value={name}
           onChange={(e) => {
@@ -52,7 +53,12 @@ export function GuestForm({ token }: { token: string }) {
         />
       </div>
       <div>
-        <label className="label" htmlFor="handle">Your address</label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label className="label" htmlFor="handle">Your address <span className="font-normal text-muted">· required</span></label>
+          <span className={`text-xs tabular-nums ${handle.length >= HANDLE_MAX - 3 ? "text-amber-600 dark:text-amber-400" : "text-muted"}`} aria-live="polite">
+            {handle.length} / {HANDLE_MAX}
+          </span>
+        </div>
         <div className="flex items-center gap-1">
           <span className="text-muted">@</span>
           <input
@@ -60,15 +66,17 @@ export function GuestForm({ token }: { token: string }) {
             id="handle"
             name="handle"
             required
-            minLength={3}
-            maxLength={20}
+            minLength={HANDLE_MIN}
+            maxLength={HANDLE_MAX}
+            aria-describedby="join-handle-help"
             value={handle}
             onChange={(e) => {
               setEdited(true);
-              setHandle(e.target.value.toLowerCase());
+              setHandle(e.target.value.toLowerCase().slice(0, HANDLE_MAX));
             }}
           />
         </div>
+        <p id="join-handle-help" className="hint mt-1">{HANDLE_RULE}</p>
       </div>
       <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Avatar">
         {AVATARS.slice(0, 8).map((a) => (

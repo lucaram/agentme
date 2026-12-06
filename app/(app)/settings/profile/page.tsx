@@ -5,7 +5,7 @@ import { AvatarChoice } from "./AvatarChoice";
 import { DeleteAccountForm } from "./DeleteAccountForm";
 import { avatarsFor } from "@/lib/avatars";
 import { NameField } from "@/components/NameField";
-import { MIN_NAME, maxNameFor } from "@/lib/social/limits";
+import { MAX_NAME, MIN_NAME } from "@/lib/social/limits";
 import { SavedNote, SettingsHeader } from "../SettingsHeader";
 import { maskEmail } from "@/lib/people/normalise";
 import { businessesOnlyOwnedBy, isManagedLogin, realPerson } from "@/lib/identities";
@@ -45,7 +45,7 @@ export default async function ProfileSettingsPage({ searchParams }: PageProps<"/
       <form action={saveSettings} className="card space-y-4">
         <input type="hidden" name="return_to" value="/settings/profile" />
         <h2 className="font-semibold">Profile</h2>
-        <NameField id="display_name" name="display_name" label="Name" max={maxNameFor(agent.type)} min={MIN_NAME} defaultValue={agent.display_name} />
+        <NameField id="display_name" name="display_name" label="Name" max={MAX_NAME} min={MIN_NAME} defaultValue={agent.display_name} />
         <p className="hint">Your address @{agent.handle} is permanent.</p>
         <AvatarChoice key={agent.avatar} options={avatarsFor(agent.type, agent.avatar)} initial={agent.avatar} business={agent.type === "business"} />
         {!agent.guest && !managedBusiness && (
