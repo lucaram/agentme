@@ -14,6 +14,7 @@ import { allowLocal, safeFetch } from "@/lib/business/fetch";
 import { hasVerifyToken, homePreview, normaliseSite, verifiesByEmail, type SitePreview } from "@/lib/business/site";
 import { openBusinessQuestions, readWebsite } from "@/lib/business/website";
 import { attachWebsite, markVerified } from "@/lib/business/site-setup";
+import { imagesOfPage, previewOf } from "@/lib/business/site-images";
 import { emailProofEnforced, homepageToVerify, readFromSameSite } from "@/lib/business/verify";
 import { businessSources } from "@/lib/business/sources";
 import { BASICS, itemKey, type BasicKey, type Correction } from "@/lib/business/learn";
@@ -36,7 +37,7 @@ async function requireBusiness() {
 }
 
 /** Sign-up and Add a business: fill in the name, description, @address and picture from the homepage. */
-export async function previewWebsiteAction(raw: string): Promise<Out & { preview?: SitePreview & { url: string } }> {
+export async function previewWebsiteAction(raw: string): Promise<Out & { preview?: SitePreview & { url: string; logo: string | null; banner: string | null } }> {
   const user = await requireUser();
   const site = normaliseSite(String(raw ?? ""), { allowLocal: allowLocal() });
   if (!site.ok) return { error: site.error };
@@ -45,7 +46,11 @@ export async function previewWebsiteAction(raw: string): Promise<Out & { preview
   try {
     const home = await safeFetch(site.url.toString());
     if (!home.contentType.includes("html")) return { error: "That address isn't a web page." };
-    return { preview: { ...homePreview(home.body.toString("utf8"), new URL(home.finalUrl)), url: site.url.toString() } };
+    const html = home.body.toString("utf8"), base = new URL(home.finalUrl);
+    // Its logo and banner, shown small so the owner can choose (they're fetched again, and kept, at creation).
+    const images = await imagesOfPage(html, base, { logo: true, banner: true });
+    const [logo, banner] = await Promise.all([previewOf(images.logo, 160, 160), previewOf(images.banner, 600, 200)]);
+    return { preview: { ...homePreview(html, base), url: site.url.toString(), logo, banner } };
   } catch (error) {
     return { error: `Couldn't open ${site.domain}: ${error instanceof Error ? error.message : "no answer"}` };
   }
