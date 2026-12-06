@@ -32,7 +32,7 @@ export const NOT_CHECKED = "Your device's answer couldn't be checked. Please try
 export type NewDevice = { jwk: unknown; signature: string; label: string };
 const Uuid = z.uuid();
 /** What a one-time challenge is for (auth_challenges.purpose). */
-export type ChallengePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "approve-device" | "step-up";
+export type ChallengePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "approve-device" | "step-up" | "recovery-request" | "recovery-finish";
 
 // ---------------------------------------------------------------- one-time challenges
 
@@ -255,7 +255,7 @@ export async function finishLink(userId: string, input: { challengeId: unknown; 
  * for the account (nothing is emailed) and `client` exchanges it for a session (cookies, on the server).
  * Only for confirmed emails: signing in this way would otherwise confirm an email nobody has proved.
  */
-export async function startSession(userId: string, client: { auth: SupabaseClient["auth"] }): Promise<{ ok: true; sessionId: string | null } | Err> {
+export async function startSession(userId: string, client: { auth: SupabaseClient["auth"] }): Promise<{ ok: true; sessionId: string | null; accessToken: string | null } | Err> {
   const db = adminClient();
   const { data } = await db.auth.admin.getUserById(userId);
   const user = data?.user;
@@ -267,5 +267,5 @@ export async function startSession(userId: string, client: { auth: SupabaseClien
   if (verifyError || session.user?.id !== userId) return { error: "Couldn't sign you in. Please try again." };
   // Which session this is (Face ID checks and the app lock are per session).
   const sessionId = session.session ? decodeJwt(session.session.access_token).session_id : null;
-  return { ok: true, sessionId: typeof sessionId === "string" ? sessionId : null };
+  return { ok: true, sessionId: typeof sessionId === "string" ? sessionId : null, accessToken: session.session?.access_token ?? null };
 }

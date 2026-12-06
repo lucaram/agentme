@@ -13,7 +13,7 @@ const B64URL_32 = /^[A-Za-z0-9_-]{43}$/;
 export const DeviceJwk = z.object({ kty: z.literal("EC"), crv: z.literal("P-256"), x: z.string().regex(B64URL_32), y: z.string().regex(B64URL_32) }).strict();
 export type DeviceJwk = z.infer<typeof DeviceJwk>;
 
-export type DevicePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "device-claim";
+export type DevicePurpose = "signup" | "device-login" | "passkey-login" | "link" | "device-request" | "device-claim" | "recovery-request" | "recovery-code" | "recovery-finish";
 
 /**
  * What a device signs: what it's for, the site it's on and the challenge, so a signature made for one

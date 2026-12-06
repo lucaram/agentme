@@ -542,6 +542,16 @@ isOneToOne: true
                   Insert: { session_id: string; user_id: string; verified_at?: string; active_at?: string }
                   Update: { verified_at?: string; active_at?: string }
                   Relationships: []
+                },"trusted_people": {
+                  Row: { id: string; user_id: string; helper_id: string; created_at: string; accepted_at: string | null }
+                  Insert: { id?: string; user_id: string; helper_id: string; created_at?: string; accepted_at?: string | null }
+                  Update: { accepted_at?: string | null }
+                  Relationships: []
+                },"account_recoveries": {
+                  Row: { id: string; user_id: string; public_key: Json; label: string; claim_nonce: string; status: string; helper_id: string | null; code_hash: string | null; code_expires_at: string | null; attempts: number; created_at: string; expires_at: string; verified_at: string | null; ready_at: string | null; ended_at: string | null; ended_by: string | null }
+                  Insert: { id?: string; user_id: string; public_key: Json; label: string; claim_nonce: string; status?: string; helper_id?: string | null; code_hash?: string | null; code_expires_at?: string | null; attempts?: number; created_at?: string; expires_at: string; verified_at?: string | null; ready_at?: string | null; ended_at?: string | null; ended_by?: string | null }
+                  Update: { status?: string; helper_id?: string | null; code_hash?: string | null; code_expires_at?: string | null; attempts?: number; verified_at?: string | null; ready_at?: string | null; ended_at?: string | null; ended_by?: string | null }
+                  Relationships: []
                 },"security_preferences": {
                   Row: { user_id: string; app_lock: boolean; updated_at: string }
                   Insert: { user_id: string; app_lock?: boolean; updated_at?: string }

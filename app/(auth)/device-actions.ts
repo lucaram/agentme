@@ -20,6 +20,7 @@ import {
   beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
 import { claimDeviceRequest, createDeviceRequest, requestChallenge, requestStatus } from "@/lib/signin/device-requests";
+import { beginFinishRecovery, enterRecoveryCode, finishRecovery, recoveryChallenge, recoveryStatus, startRecovery } from "@/lib/signin/recovery";
 
 /**
  * Signing up and in without a password (see lib/signin/device-login.ts): each step is rate-limited,
@@ -43,10 +44,14 @@ const thisDevice = async () => deviceLabel((await headers()).get("user-agent"));
  *  approval prompts on someone's other devices, so it must not carry text of the requester's choosing. */
 const namedHere = async (device: NewDevice): Promise<NewDevice> => ({ ...device, label: await thisDevice() });
 
-/** After any sign-in: a fresh person (no business switched into), their email matchable, their look restored. */
-async function signedIn(userId: string, keyId: string | null, withFaceId = false): Promise<SignedIn | Err> {
+/**
+ * After any sign-in: a fresh person (no business switched into), their email matchable, their look restored.
+ * `endOthers`: every other session of theirs ends (getting back in after losing their devices).
+ */
+async function signedIn(userId: string, keyId: string | null, withFaceId = false, endOthers = false): Promise<SignedIn | Err> {
   const started = await startSession(userId, await createClient());
   if ("error" in started) return started;
+  if (endOthers && started.accessToken) await adminClient().auth.admin.signOut(started.accessToken, "others");
   // Signed in with Face ID: that counts for important changes and the app lock, for a few minutes.
   if (withFaceId && started.sessionId) await recordFaceId(started.sessionId, userId);
   await forgetPerson();
@@ -170,5 +175,44 @@ export async function claimDeviceRequestAction(input: { requestId: string; signa
   try {
     const claimed = await claimDeviceRequest(input);
     return "error" in claimed ? claimed : await signedIn(claimed.userId, claimed.keyId);
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- every device lost: back in with a trusted person
+
+export async function recoveryChallengeAction() {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return { ...(await recoveryChallenge()), label: await thisDevice() }; } catch (e) { return failed(e); }
+}
+
+export async function startRecoveryAction(input: { handle: string; challengeId: string; device: NewDevice }) {
+  const perAccount = await hit("recoveriesPerAccount", String(input?.handle ?? "").trim().replace(/^@/, "").toLowerCase().slice(0, 40));
+  if (!perAccount.allowed) return { error: `Too many recoveries for this account. Please wait ${describeRetry(perAccount.retryAfterSeconds)}.` };
+  try { return await startRecovery({ ...input, device: await namedHere(input.device) }); } catch (e) { return failed(e); }
+}
+
+/** Where the recovery is (the id is unguessable; the answer says nothing else). Null: couldn't tell just now. */
+export async function recoveryStatusAction(recoveryId: string) {
+  try { return await recoveryStatus(recoveryId); } catch { return null; }
+}
+
+export async function enterRecoveryCodeAction(input: { recoveryId: string; code: string; signature: string }) {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return await enterRecoveryCode(input); } catch (e) { return failed(e); }
+}
+
+export async function beginFinishRecoveryAction(recoveryId: string) {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return await beginFinishRecovery(recoveryId); } catch (e) { return failed(e); }
+}
+
+/** Back in: this device's new Face ID counts, and every other session ends (the lost devices, whoever has them). */
+export async function finishRecoveryAction(input: { challengeId: string; registration: RegistrationResponseJSON; signature: string }): Promise<SignedIn | Err> {
+  try {
+    const done = await finishRecovery(input);
+    return "error" in done ? done : await signedIn(done.userId, done.keyId, true, true);
   } catch (e) { return failed(e); }
 }

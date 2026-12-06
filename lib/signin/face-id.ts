@@ -42,13 +42,16 @@ export async function recordFaceId(sessionId: string, userId: string) {
   await adminClient().from("face_id_checks").upsert({ session_id: sessionId, user_id: userId, verified_at: now, active_at: now }, { onConflict: "session_id" });
 }
 
-/** Null when an important change may go ahead; otherwise "confirm with Face ID" (the screen asks, then retries). */
-export async function needsFaceId(): Promise<FaceIdNeeded | null> {
+/**
+ * Null when an important change may go ahead; otherwise "confirm with Face ID" (the screen asks, then retries).
+ * `withinMs`: how recent the Face ID must be (vouching for someone asks every time: a minute).
+ */
+export async function needsFaceId(withinMs = FACE_ID_WINDOW_MS): Promise<FaceIdNeeded | null> {
   const session = await currentSession();
   if (!session) return { ...NEEDED, error: "Please sign in again." };
   if (!(await passkeysOf(session.userId)).length) return null;
   const check = await lastCheck(session.sessionId);
-  const fresh = check && check.user_id === session.userId && Date.now() - Date.parse(check.verified_at) < FACE_ID_WINDOW_MS;
+  const fresh = check && check.user_id === session.userId && Date.now() - Date.parse(check.verified_at) < withinMs;
   return fresh ? null : NEEDED;
 }
 

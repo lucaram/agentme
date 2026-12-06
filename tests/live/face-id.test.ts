@@ -43,6 +43,9 @@ describe.skipIf(!dbUp)("Face ID for important changes", () => {
     expect(await needsFaceId()).toMatchObject({ faceId: true });
     await recordFaceId(sessionId, userId);
     expect(await needsFaceId()).toBeNull();
+    await admin().from("face_id_checks").update({ verified_at: ago(2 * 60_000) }).eq("session_id", sessionId);
+    expect(await needsFaceId()).toBeNull();
+    expect(await needsFaceId(60_000)).toMatchObject({ faceId: true }); // vouching for someone: every time
     await admin().from("face_id_checks").update({ verified_at: ago(FACE_ID_WINDOW_MS + 1000) }).eq("session_id", sessionId);
     expect(await needsFaceId()).toMatchObject({ faceId: true });
   });

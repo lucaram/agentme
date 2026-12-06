@@ -47,6 +47,8 @@ export const LIMITS = {
   deviceLinksPerUser: { windowSeconds: 600, max: 10 },
   /** New devices asking to sign in to one account (each shows a prompt on that person's devices). */
   deviceRequestsPerAccount: { windowSeconds: 3600, max: 10 },
+  /** Getting back in with a trusted person, per account (each asks that person's trusted people). */
+  recoveriesPerAccount: { windowSeconds: 86_400, max: 5 },
   /** Public UCP catalogue requests: per caller address and business, and per business overall. */
   ucpPerIp: { windowSeconds: 60, max: 60 },
   ucpPerBusiness: { windowSeconds: 60, max: 600 },

@@ -21,6 +21,8 @@ import { NotificationProvider } from "@/components/notifications/NotificationPro
 import { MakeDeviceKey } from "@/components/signin/MakeDeviceKey";
 import { AppLock } from "@/components/signin/AppLock";
 import { appLocked, firstFaceIdBlocked } from "@/lib/signin/face-id";
+import { recoveriesOf, recoveriesToHelp } from "@/lib/signin/recovery";
+import { RecoveryAlerts } from "@/components/signin/RecoveryAlerts";
 import { DeviceApprovals } from "@/components/signin/DeviceApprovals";
 import { pendingRequests } from "@/lib/signin/device-requests";
 
@@ -42,12 +44,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const approving = !agent.guest && !user.isAnonymous && !user.working;
   // "Sign in faster on this device": offered only when it can work (a first Face ID needs a fresh password sign-in).
   const linkable = approving && Boolean(user.emailConfirmed);
-  const [notifications, { data: setup }, { data: site }, deviceRequests, linkBlocked] = await Promise.all([
+  const [notifications, { data: setup }, { data: site }, deviceRequests, linkBlocked, beingRecovered, toHelp] = await Promise.all([
     identityNotificationState(user, agent),
     supabase.from("onboarding_state").select("dismissed_at").eq("user_id", user.id).maybeSingle(),
     agent.type === "business" ? supabase.from("business_sites").select("live_at").eq("agent_id", agent.id).maybeSingle() : Promise.resolve({ data: null }),
     approving ? pendingRequests(user.actorId ?? user.id) : Promise.resolve([]),
     linkable ? firstFaceIdBlocked() : Promise.resolve(null),
+    // Lost every device: your account being recovered ("Not you? Cancel it"), or someone who chose you asking for help.
+    approving ? recoveriesOf(user.actorId ?? user.id) : Promise.resolve([]),
+    approving ? recoveriesToHelp(user.actorId ?? user.id) : Promise.resolve([]),
   ]);
   const identities = notifications.accounts.map((account) => ({ ...account, badge: account.notifications.total }));
   const actions = notifications.accounts.find((account) => account.current)!.notifications;
@@ -80,6 +85,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </nav>
       </header>
       <DeviceApprovals requests={deviceRequests} />
+      <RecoveryAlerts ongoing={beingRecovered} toHelp={toHelp} />
       {/* Once per device: "Make this device your key" (sign in without a password from then on). */}
       <MakeDeviceKey personId={user.actorId ?? user.id} eligible={linkable && !linkBlocked} handle={user.working ? null : agent.handle} name={user.working ? null : agent.display_name} />
       {agent.guest && (

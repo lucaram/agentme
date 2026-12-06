@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { ApproveFromDevice } from "./ApproveFromDevice";
 import { deviceChallengeAction, deviceLoginAction, beginPasskeyLoginAction, finishPasskeyLoginAction } from "./device-actions";
@@ -97,6 +98,8 @@ export function DeviceSignIn({ next, signedOut, forgot }: { next: string; signed
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {/* A new device: approve it from one you already use (the number it shows, then Face ID there). */}
       <ApproveFromDevice next={next} />
+      {/* Every device lost (and no backed-up passkey): a trusted person helps. */}
+      <Link href="/recover" className="block text-center text-xs text-muted hover:underline" data-testid="recover-link">Lost all your devices?</Link>
     </div>
   );
 }

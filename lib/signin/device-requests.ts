@@ -30,7 +30,7 @@ export type PendingRequest = { id: string; label: string; createdAt: string };
 const bump = (userId: string) => adminClient().rpc("bump_device_requests", { p_user: userId });
 
 /** The account an @address belongs to (personal accounts: they're the ones people sign in to). */
-async function accountOf(handle: unknown): Promise<string | null> {
+export async function accountOf(handle: unknown): Promise<string | null> {
   const clean = String(handle ?? "").trim().replace(/^@/, "").toLowerCase();
   if (!/^[a-z0-9_]{3,30}$/.test(clean)) return null;
   const { data } = await adminClient().from("agents").select("owner_id").eq("handle", clean).eq("type", "personal").eq("guest", false).maybeSingle();

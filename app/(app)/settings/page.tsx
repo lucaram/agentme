@@ -20,6 +20,8 @@ import { devicesOf } from "@/lib/signin/device-requests";
 import { currentDeviceKey } from "@/lib/signin/device-cookie";
 import { DevicesList } from "@/components/signin/DevicesList";
 import { AppLockToggle } from "@/components/signin/AppLockToggle";
+import { RecoverySettings } from "@/components/signin/RecoverySettings";
+import { MAX_TRUSTED, recoveryState } from "@/lib/signin/recovery";
 import { appLockOn } from "@/lib/signin/face-id";
 
 const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts can reach your agent", anyone: "Anyone can reach your agent", nobody: "Nobody can reach your agent" };
@@ -55,8 +57,17 @@ export default async function SettingsPage() {
   // Devices you're signed in on (your own, not a business you're working as).
   const person = user.actorId ?? user.id;
   const showDevices = !agent.guest && !user.isAnonymous && !user.working && !managedBusiness;
-  const [devices, thisDevice, lockOn, hasFaceId] = showDevices ? await Promise.all([devicesOf(person), currentDeviceKey(), appLockOn(person), passkeysOf(person).then((p) => p.length > 0)]) : [[], null, false, false];
+  const [devices, thisDevice, lockOn, hasFaceId, recovery] = showDevices ? await Promise.all([devicesOf(person), currentDeviceKey(), appLockOn(person), passkeysOf(person).then((p) => p.length > 0), recoveryState(person)]) : [[], null, false, false, null];
   const here = devices.find((d) => d.id === thisDevice);
+  // How you'd get back in after losing every device, and anyone asking you to be their trusted person.
+  const trustedCount = recovery?.trusted.filter((t) => t.accepted).length ?? 0;
+  const asked = recovery?.helping.filter((h) => !h.accepted).length ?? 0;
+  const recoverySummary = !recovery ? [] : [
+    ...(asked ? [<span key="asked" className="text-accent">🤝 {asked === 1 ? "1 trusted-person request" : `${asked} trusted-person requests`}</span>] : []),
+    ...(recovery.backup === "backed-up" ? ["passkey backed up"] : []),
+    ...(trustedCount ? [`${trustedCount} trusted ${trustedCount === 1 ? "person" : "people"}`] : []),
+    ...(recovery.backup !== "backed-up" && !trustedCount ? [add("Set up recovery")] : []),
+  ];
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
   const rows: { href: string; icon: string; title: string; summary: React.ReactNode; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" | "devices" }[] = [
@@ -114,7 +125,7 @@ export default async function SettingsPage() {
     ...(showDevices
       ? [{
           href: "/settings#devices", icon: "📱", title: "Devices", testId: "devices-settings", fold: "devices" as const,
-          summary: devices.length ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}${here ? ` · this ${here.label}` : ""}` : "Where you're signed in",
+          summary: joined([devices.length ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}${here ? ` · this ${here.label}` : ""}` : "Where you're signed in", ...recoverySummary]),
         }]
       : []),
     // Account status and the reports you made, together (rarely needed; both about AGENTME's safety).
@@ -135,6 +146,7 @@ export default async function SettingsPage() {
                   <p className="text-xs text-muted">Each device signs in with its own key. To add one, choose &ldquo;Use a device you&apos;re already signed in on&rdquo; there, then approve it here.</p>
                   <AppLockToggle on={lockOn} canUse={hasFaceId} />
                   <DevicesList devices={devices} current={thisDevice} />
+                  {recovery && <RecoverySettings {...recovery} max={MAX_TRUSTED} />}
                 </>
               ) : r.fold === "orders" ? (
                 <>
