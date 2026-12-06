@@ -74,6 +74,13 @@ async function saveDeviceKey(userId: string, device: { jwk: DeviceJwk; label: st
   return error || !data ? { error: "Couldn't save this device. Please try again." } : { keyId: data.id };
 }
 
+/** Logging out forgets the device: its key stops working (only one of this person's own keys). */
+export async function revokeDeviceKey(userId: string, keyId: unknown): Promise<boolean> {
+  if (!Uuid.safeParse(keyId).success) return false;
+  const { data } = await adminClient().from("device_keys").update({ revoked_at: new Date().toISOString() }).eq("id", String(keyId)).eq("user_id", userId).is("revoked_at", null).select("id");
+  return Boolean(data?.length);
+}
+
 // ---------------------------------------------------------------- signing up
 
 /** Step 1: the passkey the browser should make, for an account that doesn't exist yet (its id is chosen now). */

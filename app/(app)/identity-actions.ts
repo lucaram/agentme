@@ -10,6 +10,7 @@ import { allowLocal } from "@/lib/business/fetch";
 import { normaliseSite } from "@/lib/business/site";
 import { attachWebsite } from "@/lib/business/site-setup";
 import { businessSignupDetails } from "@/lib/onboarding/details";
+import { realEmail } from "@/lib/signin/emails";
 import { getOrCreateMyAgentConversation } from "@/lib/data/chat";
 
 /** Header switcher: act as your personal identity or one of your businesses. */
@@ -55,7 +56,9 @@ export async function addBusinessAction(_prev: AddBusinessState, form: FormData)
   let reading = false;
   if (website) {
     const { data } = await adminClient().auth.admin.getUserById(person);
-    reading = (await attachWebsite(created.agentId, website, { email: data.user?.email ?? null, emailConfirmed: Boolean(data.user?.email_confirmed_at) })).ok;
+    // A device-key account has no real email (its server-only address proves nothing).
+    const email = realEmail(data.user?.email);
+    reading = (await attachWebsite(created.agentId, website, { email, emailConfirmed: Boolean(email && data.user?.email_confirmed_at) })).ok;
   }
   const switched = await switchTo(user, agent, created.agentId);
   if (!switched.ok) redirect("/chats");

@@ -96,6 +96,11 @@ describe("redirects after sign-in", () => {
     expect(safeNext("//evil.com")).toBe("/chats");
     expect(safeNext("/\\evil.com")).toBe("/chats");
     expect(safeNext("https://evil.com")).toBe("/chats");
+    // Browsers drop tabs and newlines, and read "\" as "/": all of these would become "//evil.com".
+    expect(safeNext("/\t/evil.com")).toBe("/chats");
+    expect(safeNext("/\n/evil.com")).toBe("/chats");
+    expect(safeNext("/a\\..\\/evil.com")).toBe("/chats");
+    expect(safeNext("/chats/123?x=1#y")).toBe("/chats/123?x=1#y");
     expect(safeNext(null, "")).toBe("");
   });
 });

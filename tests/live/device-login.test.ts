@@ -11,7 +11,7 @@ import { ANON_KEY, SUPABASE_URL, admin, dbUp } from "./env";
 import { DeviceJwk, deviceMessage } from "@/lib/signin/device-crypto";
 import { DEVICE_LOGIN_DOMAIN } from "@/lib/signin/emails";
 import { relyingParty } from "@/lib/passkeys/webauthn";
-import { beginLink, beginPasskeyLogin, deviceChallenge, deviceLogin, finishLink, finishSignup, beginSignup, startSession } from "@/lib/signin/device-login";
+import { beginLink, beginPasskeyLogin, deviceChallenge, deviceLogin, finishLink, finishSignup, beginSignup, revokeDeviceKey, startSession } from "@/lib/signin/device-login";
 
 const made: string[] = [];
 const newUser = async (opts: { email?: string; confirmed?: boolean } = {}) => {
@@ -63,6 +63,16 @@ describe.skipIf(!dbUp)("signing in with a device key", () => {
     const late = await deviceChallenge();
     await admin().from("auth_challenges").update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq("id", late.challengeId);
     expect(await deviceLogin({ keyId: key.keyId, challengeId: late.challengeId, signature: key.signs(deviceMessage("device-login", relyingParty().origin, late.challenge)) })).toMatchObject({ error: expect.stringMatching(/too long/) });
+  });
+
+  it("logging out forgets the device: its key stops working; nobody can revoke someone else's key", async () => {
+    const userId = await newUser(), someoneElse = await newUser();
+    const key = await linkKey(userId);
+    expect(await revokeDeviceKey(someoneElse, key.keyId)).toBe(false);
+    expect((await signIn(key)).result).toEqual({ userId });
+    expect(await revokeDeviceKey(userId, key.keyId)).toBe(true);
+    expect((await signIn(key)).result).toMatchObject({ forget: true });
+    expect(await revokeDeviceKey(userId, "not-a-uuid")).toBe(false);
   });
 
   it("a removed (or unknown) key no longer signs in, and the device is told to forget it", async () => {

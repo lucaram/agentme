@@ -14,6 +14,7 @@ import { describeRetry, hit, type LimitName } from "@/lib/limits";
 import { ipTrustFromEnv, trustedClientIp } from "@/lib/a2a/client-ip";
 import { realEmail } from "@/lib/signin/emails";
 import { deviceLabel } from "@/lib/signin/device-crypto";
+import { rememberDeviceKey } from "@/lib/signin/device-cookie";
 import {
   beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
@@ -45,6 +46,8 @@ async function signedIn(userId: string, keyId: string | null): Promise<SignedIn 
   const [agent, { data }] = await Promise.all([getAgentForUser(userId), adminClient().auth.admin.getUserById(userId)]);
   if (agent) await registerAccountEmail(agent.id, { email: realEmail(data.user?.email), emailConfirmed: Boolean(data.user?.email_confirmed_at) });
   await restoreIdentityAppearance();
+  // Logging out later forgets this device (its key is revoked).
+  if (keyId) await rememberDeviceKey(keyId);
   return { keyId, userId, handle: agent?.handle ?? null, name: agent?.display_name ?? null };
 }
 
@@ -126,6 +129,7 @@ export async function finishLinkAction(input: { challengeId: string; response: A
   try {
     const linked = await finishLink(who.personId, input);
     if ("error" in linked) return linked;
+    await rememberDeviceKey(linked.keyId);
     const agent = await getAgentForUser(who.personId);
     return { keyId: linked.keyId, userId: who.personId, handle: agent?.handle ?? null, name: agent?.display_name ?? null };
   } catch (e) { return failed(e); }

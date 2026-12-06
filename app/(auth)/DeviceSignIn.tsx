@@ -10,7 +10,7 @@ import { deviceMessage, forgetKey, keepKey, markSignedOut, newDeviceKey, renameK
  * as Luca" after signing out on purpose). Without one: "Continue with Face ID" uses a passkey, and this
  * device gets its own key for next time.
  */
-export function DeviceSignIn({ next, signedOut }: { next: string; signedOut: boolean }) {
+export function DeviceSignIn({ next, signedOut, forgot }: { next: string; signedOut: boolean; /** The key this device just logged out with (already revoked): deleted here too. */ forgot: string | null }) {
   const [keys, setKeys] = useState<StoredKey[]>([]);
   const [status, setStatus] = useState<"checking" | "idle" | "busy">("checking");
   const [signingAs, setSigningAs] = useState<string | null>(null);
@@ -50,8 +50,9 @@ export function DeviceSignIn({ next, signedOut }: { next: string; signedOut: boo
     } catch {
       return setStatus("idle"); // cancelled, or no passkey here
     }
-    // This device gets its own key, so next time it signs in by itself.
-    const key = await newDeviceKey();
+    // This device gets its own key, so next time it signs in by itself. Not when the passkey was on another
+    // device (a phone, via its QR code): that's typically someone else's computer, so nothing stays behind.
+    const key = response.authenticatorAttachment === "cross-platform" ? null : await newDeviceKey();
     const device = key ? { jwk: key.jwk, signature: await signWith(key.privateKey, deviceMessage("passkey-login", begun.options.challenge)), label: begun.label } : undefined;
     const result = await finishPasskeyLoginAction({ challengeId: begun.challengeId, response, device });
     if ("error" in result) { setStatus("idle"); return setError(result.error); }
@@ -63,6 +64,7 @@ export function DeviceSignIn({ next, signedOut }: { next: string; signedOut: boo
     let live = true;
     (async () => {
       if (signedOut) markSignedOut(true);
+      if (forgot) await forgetKey(forgot);
       const found = await storedKeys();
       if (!live) return;
       setUnlock(unlockName());

@@ -235,11 +235,17 @@ const NOT_OWNABLE = new Set(
   ).split(" "),
 );
 
+/** AGENTME's own domain and its subdomains. */
+const PLATFORM_DOMAINS = ["agentme.app"];
+const isPlatformDomain = (d: string) => PLATFORM_DOMAINS.some((p) => d === p || d.endsWith(`.${p}`));
+
 /** ✓ Verified automatically when your verified email is at the website's own domain (luca@trattoria.co.uk, or a subdomain of it). */
 export function verifiesByEmail(email: string | null | undefined, domain: string): boolean {
   const at = email?.toLowerCase().trim().split("@")[1];
   const site = siteDomain(domain);
   if (!at || !site.includes(".") || NOT_OWNABLE.has(site)) return false;
+  // AGENTME's own domains are never proved by an address (accounts get server-made ones there).
+  if (isPlatformDomain(at) || isPlatformDomain(site)) return false;
   return at === site || at.endsWith(`.${site}`);
 }
 
