@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { ApproveFromDevice } from "./ApproveFromDevice";
 import { deviceChallengeAction, deviceLoginAction, beginPasskeyLoginAction, finishPasskeyLoginAction } from "./device-actions";
 import { deviceMessage, forgetKey, keepKey, markSignedOut, newDeviceKey, renameKey, signWith, signedOutHere, storedKeys, unlockName, type StoredKey } from "@/lib/client/device-key";
 
@@ -94,6 +95,8 @@ export function DeviceSignIn({ next, signedOut, forgot }: { next: string; signed
         </button>
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {/* A new device: approve it from one you already use (the number it shows, then Face ID there). */}
+      <ApproveFromDevice next={next} />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { rememberDeviceKey } from "@/lib/signin/device-cookie";
 import {
   beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
+import { claimDeviceRequest, createDeviceRequest, requestChallenge, requestStatus } from "@/lib/signin/device-requests";
 
 /**
  * Signing up and in without a password (see lib/signin/device-login.ts): each step is rate-limited,
@@ -132,5 +133,31 @@ export async function finishLinkAction(input: { challengeId: string; response: A
     await rememberDeviceKey(linked.keyId);
     const agent = await getAgentForUser(who.personId);
     return { keyId: linked.keyId, userId: who.personId, handle: agent?.handle ?? null, name: agent?.display_name ?? null };
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- sign in on a new device, approved from one you use
+
+export async function requestChallengeAction() {
+  const limited = await allowed("signInsPerIp", "signInsAll");
+  if (limited) return limited;
+  try { return { ...(await requestChallenge()), label: await thisDevice() }; } catch (e) { return failed(e); }
+}
+
+export async function createDeviceRequestAction(input: { handle: string; challengeId: string; device: NewDevice }) {
+  const perAccount = await hit("deviceRequestsPerAccount", String(input?.handle ?? "").trim().replace(/^@/, "").toLowerCase().slice(0, 40));
+  if (!perAccount.allowed) return { error: `Too many sign-in requests for this account. Please wait ${describeRetry(perAccount.retryAfterSeconds)}.` };
+  try { return await createDeviceRequest(input); } catch (e) { return failed(e); }
+}
+
+/** Waiting for approval (the request id is unguessable, and the status says nothing else). */
+export async function deviceRequestStatusAction(requestId: string) {
+  try { return { status: await requestStatus(requestId) }; } catch { return { status: "pending" as const }; }
+}
+
+export async function claimDeviceRequestAction(input: { requestId: string; signature: string }): Promise<SignedIn | Err> {
+  try {
+    const claimed = await claimDeviceRequest(input);
+    return "error" in claimed ? claimed : await signedIn(claimed.userId, claimed.keyId);
   } catch (e) { return failed(e); }
 }

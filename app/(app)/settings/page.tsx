@@ -16,6 +16,9 @@ import { currentAppearance } from "@/lib/appearance-server";
 import { platformModerator, platformOperator } from "@/lib/moderation/access";
 import { listAddresses } from "@/lib/ordering/buyer";
 import { passkeysOf } from "@/lib/passkeys/webauthn";
+import { devicesOf } from "@/lib/signin/device-requests";
+import { currentDeviceKey } from "@/lib/signin/device-cookie";
+import { DevicesList } from "@/components/signin/DevicesList";
 
 const CONTACT_POLICY: Record<string, string> = { contacts_only: "Only contacts can reach your agent", anyone: "Anyone can reach your agent", nobody: "Nobody can reach your agent" };
 const add = (text: string) => <span className="text-accent">＋ {text}</span>;
@@ -47,9 +50,14 @@ export default async function SettingsPage() {
     reports: reportList.slice(0, 25),
     moreReports: reportList.length > 25,
   };
+  // Devices you're signed in on (your own, not a business you're working as).
+  const person = user.actorId ?? user.id;
+  const showDevices = !agent.guest && !user.isAnonymous && !user.working && !managedBusiness;
+  const [devices, thisDevice] = showDevices ? await Promise.all([devicesOf(person), currentDeviceKey()]) : [[], null];
+  const here = devices.find((d) => d.id === thisDevice);
   const offers = personal && !agent.guest ? (await adminClient().from("marketing_consents").select("business_agent_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0 : 0;
 
-  const rows: { href: string; icon: string; title: string; summary: React.ReactNode; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" }[] = [
+  const rows: { href: string; icon: string; title: string; summary: React.ReactNode; testId?: string; highlight?: boolean; /** Opens in place (its cards inside) instead of going to a page. */ fold?: "orders" | "safety" | "devices" }[] = [
     ...(operator ? [{ href: "/moderation/staff", icon: "🛡️", title: "Platform staff", summary: "Grant or remove platform reviewer access" }] : []),
     ...(platformStaff ? [{ href: "/moderation", icon: "🛡️", title: "Platform moderation", summary: "Review reported messages, groups and communities" }] : []),
     {
@@ -101,6 +109,12 @@ export default async function SettingsPage() {
       ].join(" · "),
       testId: "privacy-link",
     },
+    ...(showDevices
+      ? [{
+          href: "/settings#devices", icon: "📱", title: "Devices", testId: "devices-settings", fold: "devices" as const,
+          summary: devices.length ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}${here ? ` · this ${here.label}` : ""}` : "Where you're signed in",
+        }]
+      : []),
     // Account status and the reports you made, together (rarely needed; both about AGENTME's safety).
     { href: "/account-status", icon: "🛡️", title: "Safety", summary: safetySummary(safety), testId: "safety-settings", fold: "safety" as const },
   ];
@@ -112,9 +126,14 @@ export default async function SettingsPage() {
       <nav aria-label="Settings" className="space-y-2">
         {rows.map((r) => r.fold ? (
           // Like the sections of My Business: it opens here, with its cards inside.
-          <Fold key={r.href} id={r.fold === "orders" ? "orders-payments" : "safety"} icon={r.icon} title={r.title} summary={r.summary} testId={r.testId}>
+          <Fold key={r.href} id={r.fold === "orders" ? "orders-payments" : r.fold === "devices" ? "devices" : "safety"} icon={r.icon} title={r.title} summary={r.summary} testId={r.testId}>
             <div className="space-y-3 p-4 sm:p-5">
-              {r.fold === "orders" ? (
+              {r.fold === "devices" ? (
+                <>
+                  <p className="text-xs text-muted">Each device signs in with its own key. To add one, choose &ldquo;Use a device you&apos;re already signed in on&rdquo; there, then approve it here.</p>
+                  <DevicesList devices={devices} current={thisDevice} />
+                </>
+              ) : r.fold === "orders" ? (
                 <>
                   <p className="text-xs text-muted">How you approve orders your agent prepares, where they&apos;re delivered, and which businesses can send you offers.</p>
                   <OrdersPaymentsCards userId={user.id} />

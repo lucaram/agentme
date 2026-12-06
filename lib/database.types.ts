@@ -527,6 +527,16 @@ isOneToOne: true
                   Insert: { id?: string; user_id: string; public_key: Json; label: string; created_at?: string; last_used_at?: string | null; revoked_at?: string | null }
                   Update: { label?: string; last_used_at?: string | null; revoked_at?: string | null }
                   Relationships: []
+                },"device_requests": {
+                  Row: { id: string; user_id: string; public_key: Json; label: string; code: string; claim_nonce: string; status: string; created_at: string; expires_at: string; approved_at: string | null; claimed_at: string | null }
+                  Insert: { id?: string; user_id: string; public_key: Json; label: string; code: string; claim_nonce: string; status?: string; created_at?: string; expires_at: string; approved_at?: string | null; claimed_at?: string | null }
+                  Update: { status?: string; approved_at?: string | null; claimed_at?: string | null }
+                  Relationships: []
+                },"device_request_versions": {
+                  Row: { user_id: string; revision: number }
+                  Insert: { user_id: string; revision?: number }
+                  Update: { revision?: number }
+                  Relationships: []
                 },"auth_challenges": {
                   Row: { id: string; purpose: string; challenge: string; user_id: string | null; data: Json; expires_at: string; used_at: string | null; created_at: string }
                   Insert: { id?: string; purpose: string; challenge: string; user_id?: string | null; data?: Json; expires_at: string; used_at?: string | null; created_at?: string }
@@ -1339,6 +1349,7 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            bump_device_requests: { Args: { p_user: string }; Returns: undefined },
             current_identity_appearance: { Args: Record<string, never>; Returns: Json },
             set_identity_appearance: { Args: { p_appearance: Json }; Returns: undefined },
             commit_profile_avatar: { Args: { p_agent: string; p_actor: string; p_preset?: string | null; p_asset?: string | null; p_path?: string | null }; Returns: string },
