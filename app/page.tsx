@@ -58,15 +58,15 @@ const at = (seconds: number) => ({ animationDelay: `${seconds}s` });
 function ExampleChat() {
   return (
     <figure className="space-y-4 rounded-3xl border border-border bg-surface p-4 shadow-2xl sm:p-5" data-testid="landing-example">
-      <figcaption className="sr-only">Example: John asks his agent for the cheapest Margherita on Friday with Mark and Sara. It compares three pizzerias, Mark&apos;s and Sara&apos;s agents answer that they&apos;re free, and John approves the plan.</figcaption>
+      <figcaption className="sr-only">Example: John asks his agent which of three pizzerias has the cheapest Margherita, for Friday with Mark and Sara. It asks the pizzerias&apos; agents, Mark&apos;s and Sara&apos;s agents answer that they&apos;re free, and John approves the plan.</figcaption>
       <div className="flex items-center gap-2 border-b border-border pb-3 text-sm" aria-hidden>
         <span className="text-2xl"><Avatar value="🦊" /></span><b>John&apos;s agent</b><span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent">AI</span>
       </div>
       <p className="landing-in ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-md bg-accent px-3 py-2 text-sm text-background" style={at(0.3)} aria-hidden>
-        Cheapest Margherita near me, Friday at 8 with @mark and @sara.
+        Cheapest Margherita at @bella, @napoli or @sole? Friday at 8 with @mark and @sara.
       </p>
       <div className="landing-in rounded-2xl border border-[var(--agent-border)] bg-[var(--agent)] p-3 text-sm" style={at(1.1)} aria-hidden>
-        <p className="font-semibold">🍕 Cheapest Margherita nearby</p>
+        <p className="font-semibold">🍕 Cheapest Margherita</p>
         <p className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-6 gap-y-0.5 text-xs">
           <b>Pizzeria Bella</b><b>£7.50</b>
           <span className="text-muted">Napoli Express</span><span className="text-muted">£8.90</span>
