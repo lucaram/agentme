@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { AVATARS } from "@/lib/avatars";
+import { Avatar } from "@/components/Avatar";
 import { MAX_NAME, MIN_NAME } from "@/lib/social/limits";
 import { HANDLE_MAX, HANDLE_MIN, HANDLE_RULE } from "@/lib/policy/handles";
 import { joinAsGuestAction, joinPlanAction, type JoinState } from "./actions";
@@ -87,8 +88,9 @@ export function GuestForm({ token }: { token: string }) {
             aria-checked={avatar === a}
             onClick={() => setAvatar(a)}
             className={`rounded-xl px-2 py-1 text-2xl ${avatar === a ? "bg-accent-soft ring-2 ring-accent" : ""}`}
+            aria-label={`Avatar ${a}`}
           >
-            {a}
+            <Avatar value={a} />
           </button>
         ))}
       </div>
