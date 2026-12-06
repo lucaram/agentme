@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
-import { beginLinkAction, finishLinkAction } from "@/app/(auth)/device-actions";
-import { deviceMessage, keepKey, newDeviceKey, renameKey, signWith, storedKeys, unlockName } from "@/lib/client/device-key";
+import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
+import { renameKey, storedKeys, unlockName } from "@/lib/client/device-key";
+import { linkThisDevice } from "@/lib/client/link-device";
 
 const dismissedKey = (personId: string) => `agentme:device-key-dismissed:${personId}`;
 const base64url = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -50,23 +49,10 @@ export function MakeDeviceKey({ personId, eligible, handle, name }: { personId: 
 
   const link = async () => {
     setBusy(true); setError(null);
-    const key = await newDeviceKey();
-    if (!key) { setBusy(false); return setError("This browser can't keep a key."); }
-    const begun = await beginLinkAction();
-    if ("error" in begun) { setBusy(false); return setError(begun.error); }
-    let response: AuthenticationResponseJSON | RegistrationResponseJSON;
-    try {
-      response = begun.kind === "authenticate"
-        ? await startAuthentication({ optionsJSON: begun.options as PublicKeyCredentialRequestOptionsJSON })
-        : await startRegistration({ optionsJSON: begun.options as PublicKeyCredentialCreationOptionsJSON });
-    } catch {
-      return setBusy(false); // cancelled
-    }
-    const signature = await signWith(key.privateKey, deviceMessage("link", begun.options.challenge));
-    const result = await finishLinkAction({ challengeId: begun.challengeId, response, device: { jwk: key.jwk, signature, label: begun.label } });
+    const result = await linkThisDevice();
     setBusy(false);
-    if ("error" in result) return setError(result.error);
-    if (result.keyId) await keepKey(key, { keyId: result.keyId, userId: result.userId, handle: result.handle, name: result.name });
+    if (result === "cancelled") return;
+    if (result !== "done") return setError(result.error);
     setDone(true);
     setTimeout(() => setShow(false), 4000);
   };

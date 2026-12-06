@@ -9,6 +9,7 @@ import { describeRetry, hit } from "@/lib/limits";
 import { registerPasskey, registrationOptions } from "@/lib/passkeys/webauthn";
 import { buildCartMandate } from "@/lib/mandates/cart";
 import { firstFaceIdBlocked, needsFaceId } from "@/lib/signin/face-id";
+import { demoAccount } from "@/lib/signin/passwords";
 import { approvalOptions, approveMandate, checkMandate, createMandate, spendMandate } from "@/lib/mandates/store";
 
 type Out = { error?: string };
@@ -59,8 +60,9 @@ export async function removePasskeyAction(id: string): Promise<Out> {
     const need = await needsFaceId();
     if (need) return need;
     if (!z.uuid().safeParse(id).success) return { error: "Not found." };
-    // Without a password there'd be no way to set Face ID up again (see firstFaceIdBlocked).
-    if (!user.signInEmail) {
+    // Passwords are retired (gone once Face ID is set up): without a passkey there'd be no way to set Face ID up
+    // again. Only demo accounts, which keep their password on a development computer, may remove the last one.
+    if (!demoAccount(user.signInEmail)) {
       const { count } = await adminClient().from("passkeys").select("id", { count: "exact", head: true }).eq("user_id", user.id);
       if ((count ?? 0) <= 1) return { error: "This is your only passkey. Add another one before removing it." };
     }

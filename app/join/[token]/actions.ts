@@ -35,7 +35,7 @@ const Guest = z.object({
 /**
  * Join as a guest: no email, no password. Creates an anonymous account and a
  * personal agent (private by default), then joins the plan. The guest can save
- * the account later with an email and password.
+ * the account later with Face ID (Settings → Profile & account).
  */
 export async function joinAsGuestAction(token: string, _prev: JoinState, form: FormData): Promise<JoinState> {
   const invite = await loadInvite(token);

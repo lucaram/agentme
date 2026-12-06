@@ -259,7 +259,7 @@ export async function startSession(userId: string, client: { auth: SupabaseClien
   const db = adminClient();
   const { data } = await db.auth.admin.getUserById(userId);
   const user = data?.user;
-  if (!user?.email || user.is_anonymous) return { error: "This account can't sign in this way yet. Log in with your email." };
+  if (!user?.email || user.is_anonymous) return { error: "This account can't sign in this way yet. If you signed up with an email and password, use them once more." };
   if (!user.email_confirmed_at) return { error: "Confirm your email first, then try again." };
   const { data: link, error } = await db.auth.admin.generateLink({ type: "magiclink", email: user.email });
   if (error || !link?.properties?.hashed_token) return { error: "Couldn't sign you in. Please try again." };

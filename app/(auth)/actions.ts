@@ -10,6 +10,7 @@ import { registerAccountEmail } from "@/lib/people/matching";
 import { forgetPerson } from "@/lib/identities";
 import { takeDeviceKey } from "@/lib/signin/device-cookie";
 import { revokeDeviceKey } from "@/lib/signin/device-login";
+import { demoAccount } from "@/lib/signin/passwords";
 
 export type AuthState = { error?: string } | undefined;
 
@@ -18,9 +19,11 @@ const Credentials = z.object({
   password: z.string().min(8, "Use at least 8 characters."),
 });
 
+/** New accounts are made with Face ID. Only demo accounts (…@agentme.test, on a development computer) use a password. */
 export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {
   const parsed = Credentials.safeParse({ email: form.get("email"), password: form.get("password") });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!demoAccount(parsed.data.email)) return { error: "Create your account with Face ID above. Email and password are for demo accounts (@agentme.test) on a development computer." };
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp(parsed.data);
   if (error) return { error: error.message };
@@ -36,8 +39,9 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const supabase = await createClient();
+  // One last time for accounts without Face ID (AGENTME asks for it next); demo accounts as before.
   const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: "Wrong email or password." };
+  if (error) return { error: "Wrong email or password. If you've set up Face ID, sign in with that: your password no longer works." };
   // A fresh login is a fresh person: forget any identity switched into before.
   await forgetPerson();
   // Keep the verified email matchable for "People you know" (only ever mutual).

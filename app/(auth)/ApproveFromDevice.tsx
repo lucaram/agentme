@@ -21,7 +21,7 @@ export function ApproveFromDevice({ next }: { next: string }) {
     event.preventDefault();
     setBusy(true); setError(null);
     const key = await newDeviceKey();
-    if (!key) { setBusy(false); return setError("This browser can't keep a key. Use your email below instead."); }
+    if (!key) { setBusy(false); return setError("This browser can't keep a key (a private window?). Try another browser."); }
     const challenge = await requestChallengeAction();
     if ("error" in challenge) { setBusy(false); return setError(challenge.error); }
     const signature = await signWith(key.privateKey, deviceMessage("device-request", challenge.challenge));

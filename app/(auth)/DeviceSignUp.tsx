@@ -17,12 +17,13 @@ export function DeviceSignUp({ next }: { next?: string }) {
   const unlock = useSyncExternalStore(noChange, unlockName, () => "your device");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!supported) return null;
+  // Accounts are made with Face ID only: say why there's nothing to press.
+  if (!supported) return <p className="text-sm" role="status">This browser can&apos;t create a passkey. Open AGENTME in Safari, Chrome or Edge.</p>;
 
   const create = async () => {
     setBusy(true); setError(null);
     const key = await newDeviceKey();
-    if (!key) { setBusy(false); return setError("This browser can't keep a key. Use your email below instead."); }
+    if (!key) { setBusy(false); return setError("This browser can't keep a key (a private window?). Try another browser."); }
     const begun = await beginSignupAction();
     if ("error" in begun) { setBusy(false); return setError(begun.error); }
     let registration;

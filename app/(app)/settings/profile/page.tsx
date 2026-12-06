@@ -29,7 +29,7 @@ export default async function ProfileSettingsPage({ searchParams }: PageProps<"/
   return (
     <div className="space-y-6">
       <SettingsHeader title="Profile & account" />
-      <SavedNote show={saved === "account"} text="Your account is saved. You can now log in with your email anywhere." />
+      <SavedNote show={saved === "account"} text="Your account is saved. This device signs you in by itself; on another device, use your passkey (“Continue with Face ID”)." />
       <SavedNote show={saved === "1"} />
       {error === "avatar" && <p role="alert" className="card text-danger">Your avatar could not be saved. Please try another image; your existing avatar is unchanged.</p>}
       {error === "profile" && <p role="alert" className="card text-danger">Your profile could not be saved. Please try again.</p>}
@@ -37,7 +37,7 @@ export default async function ProfileSettingsPage({ searchParams }: PageProps<"/
       {agent.guest && (
         <section id="account" className="card space-y-3 border-accent">
           <h2 className="font-semibold">Save your account</h2>
-          <p className="hint">You joined as a guest, so this account only lives in this browser. Add an email and password to keep your plans, chats and contacts.</p>
+          <p className="hint">You joined as a guest, so this account only lives in this browser. Save it with Face ID to keep your plans, chats and contacts: no email or password needed.</p>
           <SaveAccount />
         </section>
       )}

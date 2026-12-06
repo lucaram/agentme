@@ -17,8 +17,9 @@ import { deviceLabel } from "@/lib/signin/device-crypto";
 import { rememberDeviceKey } from "@/lib/signin/device-cookie";
 import { firstFaceIdBlocked, recordFaceId } from "@/lib/signin/face-id";
 import {
-  beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
+  beginFaceId, beginLink, beginPasskeyLogin, beginSignup, deviceChallenge, deviceLogin, finishLink, finishPasskeyLogin, finishSignup, startSession, type NewDevice,
 } from "@/lib/signin/device-login";
+import { DEVICE_LOGIN_DOMAIN } from "@/lib/signin/emails";
 import { claimDeviceRequest, createDeviceRequest, requestChallenge, requestStatus } from "@/lib/signin/device-requests";
 import { beginFinishRecovery, enterRecoveryCode, finishRecovery, recoveryChallenge, recoveryStatus, startRecovery } from "@/lib/signin/recovery";
 
@@ -178,6 +179,44 @@ export async function claimDeviceRequestAction(input: { requestId: string; signa
   try {
     const claimed = await claimDeviceRequest(input);
     return "error" in claimed ? claimed : await signedIn(claimed.userId, claimed.keyId);
+  } catch (e) { return failed(e); }
+}
+
+// ---------------------------------------------------------------- a guest keeps their account, with Face ID
+
+/** The guest signed in here (anonymous, with a guest agent): only they can save their own account. */
+async function signedInGuest(): Promise<Err | { userId: string; handle: string }> {
+  const user = await requireUser();
+  const agent = user.isAnonymous ? await getAgentForUser(user.id) : null;
+  if (!agent?.guest) return { error: "Your account is already saved." };
+  const limit = await hit("deviceLinksPerUser", user.id);
+  if (!limit.allowed) return { error: `Too many tries. Please wait ${describeRetry(limit.retryAfterSeconds)}.` };
+  return { userId: user.id, handle: agent.handle };
+}
+
+export async function beginSaveGuestAction() {
+  const who = await signedInGuest();
+  if ("error" in who) return who;
+  try {
+    const begun = await beginFaceId(who.userId, `@${who.handle}`, "link");
+    return begun.kind === "register" ? { ...begun, label: await thisDevice() } : { error: "Your account is already saved." };
+  } catch (e) { return failed(e); }
+}
+
+/** Their new passkey and this device's key, then the guest becomes an account like any made with Face ID. */
+export async function finishSaveGuestAction(input: { challengeId: string; response: RegistrationResponseJSON; device: NewDevice }): Promise<SignedIn | Err> {
+  const who = await signedInGuest();
+  if ("error" in who) return who;
+  try {
+    const linked = await finishLink(who.userId, { ...input, device: await namedHere(input.device) });
+    if ("error" in linked) return linked;
+    // An address only the server knows (no email, no password), as when signing up with Face ID.
+    const db = adminClient();
+    const { error } = await db.auth.admin.updateUserById(who.userId, { email: `${who.userId}@${DEVICE_LOGIN_DOMAIN}`, email_confirm: true, user_metadata: { login: "device" } });
+    if (error) return { error: "Couldn't save your account. Please try again." };
+    await db.from("agents").update({ guest: false }).eq("owner_id", who.userId).eq("guest", true);
+    // A new session (the guest one says "anonymous"); the Face ID just now counts.
+    return await signedIn(who.userId, linked.keyId, true);
   } catch (e) { return failed(e); }
 }
 
